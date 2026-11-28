@@ -820,6 +820,60 @@ bool eng_procgen_tree_mesh(uint64_t seed, int depth, float trunk_height, float t
     return out_mesh->vert_count > 0;
 }
 
+bool eng_procgen_flora_mesh(uint64_t seed, eng_flora_style_t style, float height, float radius,
+                            eng_vec3_t leaf_rgb, eng_mesh_data_t *out_mesh) {
+    if (!out_mesh || height <= 0.1f || radius <= 0.02f) return false;
+    eng_mesh_data_init(out_mesh);
+    eng_rng_t rng;
+    eng_rng_seed(&rng, seed ? seed : 55u);
+    eng_vec4_t bark = {0.40f, 0.26f, 0.14f, 1.0f};
+    eng_vec4_t leaf = {leaf_rgb.x, leaf_rgb.y, leaf_rgb.z, 1.0f};
+    if (style == ENG_FLORA_BROADLEAF) {
+        eng_procgen_tree_mesh(seed, 2, height * 0.55f, radius, out_mesh);
+        for (size_t i = 0; i < out_mesh->vert_count; i++) {
+            if (out_mesh->verts[i].color[1] > out_mesh->verts[i].color[0] * 1.15f) {
+                out_mesh->verts[i].color[0] = leaf.x;
+                out_mesh->verts[i].color[1] = leaf.y;
+                out_mesh->verts[i].color[2] = leaf.z;
+            }
+        }
+    } else if (style == ENG_FLORA_CONIFER) {
+        eng_mesh_append_cylinder(out_mesh, eng_v3(0, 0, 0), radius, radius * 0.35f, height * 0.85f, 7, bark);
+        for (int tier = 0; tier < 4; tier++) {
+            float ty = height * (0.28f + 0.18f * (float)tier);
+            float tr = radius * (4.6f - 0.85f * (float)tier);
+            eng_mesh_append_cylinder(out_mesh, eng_v3(0, ty, 0), tr, 0.04f, height * 0.28f, 7, leaf);
+        }
+    } else if (style == ENG_FLORA_PALM) {
+        eng_mesh_append_cylinder(out_mesh, eng_v3(0, 0, 0), radius * 1.1f, radius * 0.55f, height, 7, bark);
+        for (int f = 0; f < 6; f++) {
+            float a = (float)f * (ENG_PI / 3.0f) + eng_rng_rangef(&rng, -0.15f, 0.15f);
+            float flen = height * 0.38f;
+            eng_mesh_append_box(out_mesh, eng_v3(cosf(a) * flen * 0.55f, height * 0.96f, sinf(a) * flen * 0.55f),
+                                eng_v3(fabsf(cosf(a)) * flen + 0.25f, 0.08f, fabsf(sinf(a)) * flen + 0.25f), leaf);
+        }
+    } else if (style == ENG_FLORA_CACTUS) {
+        eng_mesh_append_cylinder(out_mesh, eng_v3(0, 0, 0), radius * 1.3f, radius * 1.1f, height, 8, leaf);
+        eng_mesh_append_cylinder(out_mesh, eng_v3(radius * 2.1f, height * 0.45f, 0), radius * 0.8f, radius * 0.7f, height * 0.38f, 6, leaf);
+        eng_mesh_append_cylinder(out_mesh, eng_v3(-radius * 2.1f, height * 0.35f, 0), radius * 0.8f, radius * 0.7f, height * 0.35f, 6, leaf);
+        eng_mesh_append_box(out_mesh, eng_v3(0, height * 0.48f, 0), eng_v3(radius * 4.2f, radius * 1.1f, radius * 1.1f), leaf);
+    } else if (style == ENG_FLORA_FUNGUS) {
+        eng_vec4_t stalk = {0.82f, 0.78f, 0.68f, 1.0f};
+        eng_mesh_append_cylinder(out_mesh, eng_v3(0, 0, 0), radius * 1.3f, radius * 0.85f, height * 0.72f, 8, stalk);
+        eng_mesh_append_cylinder(out_mesh, eng_v3(0, height * 0.68f, 0), radius * 4.8f, radius * 0.5f, height * 0.34f, 10, leaf);
+    } else {
+        /* ENG_FLORA_CRYSTAL: glowing faceted mineral spire cluster */
+        for (int k = 0; k < 4; k++) {
+            float a = (float)k * 1.57f;
+            float ox = (k == 0) ? 0.0f : cosf(a) * radius * 1.6f;
+            float oz = (k == 0) ? 0.0f : sinf(a) * radius * 1.6f;
+            float kh = (k == 0) ? height : height * eng_rng_rangef(&rng, 0.42f, 0.76f);
+            eng_mesh_append_cylinder(out_mesh, eng_v3(ox, 0, oz), radius * (k == 0 ? 1.5f : 0.95f), 0.03f, kh, 5, leaf);
+        }
+    }
+    return out_mesh->vert_count > 0;
+}
+
 size_t eng_procgen_poisson_2d(uint64_t seed, float width, float height, float min_dist,
                               eng_vec2_t *out_pts, size_t max_pts) {
     if (!out_pts || max_pts == 0 || width <= 0.0f || height <= 0.0f || min_dist <= 0.01f) return 0;
@@ -916,7 +970,8 @@ static void generate_coat_texture(uint64_t seed, eng_vec3_t base_col, eng_vec3_t
     }
 }
 
-bool eng_procgen_animal(uint64_t seed, eng_animal_archetype_t archetype, eng_animal_asset_t *out) {
+bool eng_procgen_animal_ext(uint64_t seed, eng_animal_archetype_t archetype,
+                            const eng_animal_traits_t *traits, eng_animal_asset_t *out) {
     if (!out) return false;
     memset(out, 0, sizeof(*out));
     eng_mesh_data_init(&out->mesh);
@@ -925,36 +980,45 @@ bool eng_procgen_animal(uint64_t seed, eng_animal_archetype_t archetype, eng_ani
     eng_rng_t rng;
     eng_rng_seed(&rng, seed ? seed : 2026u);
 
-    eng_vec3_t c1 = eng_v3(eng_rng_rangef(&rng, 0.25f, 0.85f), eng_rng_rangef(&rng, 0.20f, 0.75f), eng_rng_rangef(&rng, 0.12f, 0.65f));
-    eng_vec3_t c2 = eng_v3(eng_rng_rangef(&rng, 0.10f, 0.95f), eng_rng_rangef(&rng, 0.10f, 0.90f), eng_rng_rangef(&rng, 0.10f, 0.85f));
+    float sc = (traits && traits->scale > 0.05f) ? traits->scale : 1.0f;
+    float tail_m = (traits && traits->tail_mult > 0.05f) ? traits->tail_mult : 1.0f;
+    float wing_m = (traits && traits->wing_span_mult > 0.05f) ? traits->wing_span_mult : 1.0f;
+    float horn_sz = (traits && traits->horn_size > 0.0f) ? traits->horn_size : 0.0f;
+    bool wings = (archetype == ENG_ANIMAL_AVIAN || archetype == ENG_ANIMAL_AQUATIC || (traits && traits->has_wings));
+
+    eng_vec3_t c1 = (traits && traits->custom_colors)
+                        ? traits->primary_rgb
+                        : eng_v3(eng_rng_rangef(&rng, 0.25f, 0.85f), eng_rng_rangef(&rng, 0.20f, 0.75f), eng_rng_rangef(&rng, 0.12f, 0.65f));
+    eng_vec3_t c2 = (traits && traits->custom_colors)
+                        ? traits->accent_rgb
+                        : eng_v3(eng_rng_rangef(&rng, 0.10f, 0.95f), eng_rng_rangef(&rng, 0.10f, 0.90f), eng_rng_rangef(&rng, 0.10f, 0.85f));
     generate_coat_texture(seed, c1, c2, out->coat_rgba);
     eng_vec4_t body_col = {c1.x, c1.y, c1.z, 1.0f};
     eng_vec4_t trim_col = {c2.x, c2.y, c2.z, 1.0f};
 
-    float body_len = eng_rng_rangef(&rng, 0.9f, 1.6f);
-    float body_rad = eng_rng_rangef(&rng, 0.22f, 0.38f);
-    float leg_h = (archetype == ENG_ANIMAL_AQUATIC || archetype == ENG_ANIMAL_SERPENTINE)
-                      ? 0.12f
-                      : eng_rng_rangef(&rng, 0.45f, 0.85f);
+    float body_len = eng_rng_rangef(&rng, 0.9f, 1.6f) * sc;
+    float body_rad = eng_rng_rangef(&rng, 0.22f, 0.38f) * sc;
+    float leg_h = ((archetype == ENG_ANIMAL_AQUATIC || archetype == ENG_ANIMAL_SERPENTINE)
+                       ? 0.12f
+                       : eng_rng_rangef(&rng, 0.45f, 0.85f)) * sc;
 
     int b_root = eng_skeleton_add_bone(&out->skeleton, "pelvis", -1, eng_v3(0.0f, leg_h + body_rad, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
     int b_chest = eng_skeleton_add_bone(&out->skeleton, "chest", b_root, eng_v3(0.0f, 0.0f, -body_len * 0.45f), eng_quat_identity(), eng_v3(1, 1, 1));
     int b_head = eng_skeleton_add_bone(&out->skeleton, "head", b_chest, eng_v3(0.0f, body_rad * 0.55f, -body_len * 0.30f), eng_quat_identity(), eng_v3(1, 1, 1));
     int b_tail = eng_skeleton_add_bone(&out->skeleton, "tail", b_root, eng_v3(0.0f, 0.0f, body_len * 0.45f), eng_quat_identity(), eng_v3(1, 1, 1));
 
-    /* Lofted torso + chest + snout/ears + tail */
     append_skinned_box(&out->mesh, eng_v3(0.0f, leg_h + body_rad, 0.0f), eng_v3(body_rad * 1.6f, body_rad * 1.5f, body_len), body_col, (uint8_t)b_root);
     eng_vec3_t head_p = eng_v3(0.0f, leg_h + body_rad * 1.55f, -body_len * 0.75f);
     append_skinned_sphere(&out->mesh, head_p, body_rad * 0.72f, body_col, (uint8_t)b_head);
-    /* Snout & symmetrical ears/horns */
-    append_skinned_box(&out->mesh, eng_v3_add(head_p, eng_v3(0.0f, -0.05f, -body_rad * 0.65f)),
+    append_skinned_box(&out->mesh, eng_v3_add(head_p, eng_v3(0.0f, -0.05f * sc, -body_rad * 0.65f)),
                        eng_v3(body_rad * 0.6f, body_rad * 0.45f, body_rad * 0.6f), trim_col, (uint8_t)b_head);
-    append_skinned_box(&out->mesh, eng_v3_add(head_p, eng_v3(-body_rad * 0.4f, body_rad * 0.65f, 0.0f)),
-                       eng_v3(0.08f, 0.22f, 0.08f), trim_col, (uint8_t)b_head);
-    append_skinned_box(&out->mesh, eng_v3_add(head_p, eng_v3( body_rad * 0.4f, body_rad * 0.65f, 0.0f)),
-                       eng_v3(0.08f, 0.22f, 0.08f), trim_col, (uint8_t)b_head);
-    append_skinned_box(&out->mesh, eng_v3(0.0f, leg_h + body_rad, body_len * 0.70f),
-                       eng_v3(body_rad * 0.4f, body_rad * 0.4f, body_len * 0.5f), trim_col, (uint8_t)b_tail);
+    float ear_h = (0.22f + horn_sz * 0.45f) * sc;
+    append_skinned_box(&out->mesh, eng_v3_add(head_p, eng_v3(-body_rad * 0.4f, body_rad * 0.65f + horn_sz * 0.15f * sc, 0.0f)),
+                       eng_v3(0.08f * sc, ear_h, 0.08f * sc), trim_col, (uint8_t)b_head);
+    append_skinned_box(&out->mesh, eng_v3_add(head_p, eng_v3( body_rad * 0.4f, body_rad * 0.65f + horn_sz * 0.15f * sc, 0.0f)),
+                       eng_v3(0.08f * sc, ear_h, 0.08f * sc), trim_col, (uint8_t)b_head);
+    append_skinned_box(&out->mesh, eng_v3(0.0f, leg_h + body_rad, body_len * (0.50f + 0.25f * tail_m)),
+                       eng_v3(body_rad * 0.4f, body_rad * 0.4f, body_len * 0.5f * tail_m), trim_col, (uint8_t)b_tail);
 
     int pairs = (archetype == ENG_ANIMAL_INSECTOID) ? 3 :
                 (archetype == ENG_ANIMAL_QUADRUPED) ? 2 :
@@ -981,9 +1045,9 @@ bool eng_procgen_animal(uint64_t seed, eng_animal_archetype_t archetype, eng_ani
 
             float wy_hip = leg_h + body_rad * 0.7f;
             append_skinned_box(&out->mesh, eng_v3(sx, wy_hip - seg * 0.5f, z_rel),
-                               eng_v3(0.11f, seg, 0.11f), body_col, (uint8_t)hip);
+                               eng_v3(0.11f * sc, seg, 0.11f * sc), body_col, (uint8_t)hip);
             append_skinned_box(&out->mesh, eng_v3(sx, wy_hip - seg * 1.5f, z_rel),
-                               eng_v3(0.09f, seg, 0.12f), trim_col, (uint8_t)knee);
+                               eng_v3(0.09f * sc, seg, 0.12f * sc), trim_col, (uint8_t)knee);
 
             uint32_t li = out->gait.limb_count++;
             out->gait.hip_bone[li] = (uint8_t)hip;
@@ -991,20 +1055,18 @@ bool eng_procgen_animal(uint64_t seed, eng_animal_archetype_t archetype, eng_ani
             out->gait.ankle_bone[li] = (uint8_t)ankle;
             out->gait.rest_foot_offset[li] = eng_v3(sx, 0.0f, z_rel);
             out->gait.pole_dir[li] = eng_v3(0.0f, 0.0f, (archetype == ENG_ANIMAL_AVIAN) ? 1.0f : -1.0f);
-            /* Diagonal trot / alternating tripod phase schedule */
             out->gait.phase_offset[li] = ((p + side) & 1) ? 0.5f : 0.0f;
         }
     }
 
-    if (archetype == ENG_ANIMAL_AVIAN || archetype == ENG_ANIMAL_AQUATIC) {
-        /* Symmetrical wings or lateral pectoral fins */
-        float span = body_len * (archetype == ENG_ANIMAL_AVIAN ? 0.95f : 0.55f);
-        append_skinned_box(&out->mesh, eng_v3(-span * 0.5f - body_rad * 0.5f, leg_h + body_rad * 1.1f, -0.1f),
-                           eng_v3(span, 0.05f, body_len * 0.45f), trim_col, (uint8_t)b_chest);
-        append_skinned_box(&out->mesh, eng_v3( span * 0.5f + body_rad * 0.5f, leg_h + body_rad * 1.1f, -0.1f),
-                           eng_v3(span, 0.05f, body_len * 0.45f), trim_col, (uint8_t)b_chest);
-    } else if (archetype == ENG_ANIMAL_SERPENTINE) {
-        /* Multi-segment undulating spine chain */
+    if (wings) {
+        float span = body_len * (archetype == ENG_ANIMAL_AQUATIC ? 0.55f : 0.95f) * wing_m;
+        append_skinned_box(&out->mesh, eng_v3(-span * 0.5f - body_rad * 0.5f, leg_h + body_rad * 1.15f, -0.1f * sc),
+                           eng_v3(span, 0.05f * sc, body_len * 0.48f), trim_col, (uint8_t)b_chest);
+        append_skinned_box(&out->mesh, eng_v3( span * 0.5f + body_rad * 0.5f, leg_h + body_rad * 1.15f, -0.1f * sc),
+                           eng_v3(span, 0.05f * sc, body_len * 0.48f), trim_col, (uint8_t)b_chest);
+    }
+    if (archetype == ENG_ANIMAL_SERPENTINE) {
         int prev = b_tail;
         for (int s = 0; s < 3; s++) {
             int seg_b = eng_skeleton_add_bone(&out->skeleton, "serp_seg", prev,
@@ -1017,8 +1079,12 @@ bool eng_procgen_animal(uint64_t seed, eng_animal_archetype_t archetype, eng_ani
 
     eng_skeleton_compute_inv_bind(&out->skeleton);
     out->height = leg_h + body_rad * 2.2f;
-    out->length = body_len * 1.8f;
+    out->length = body_len * (1.5f + 0.3f * tail_m);
     return out->mesh.vert_count > 0;
+}
+
+bool eng_procgen_animal(uint64_t seed, eng_animal_archetype_t archetype, eng_animal_asset_t *out) {
+    return eng_procgen_animal_ext(seed, archetype, NULL, out);
 }
 
 void eng_animal_asset_free(eng_animal_asset_t *a) {

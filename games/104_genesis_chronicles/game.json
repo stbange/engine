@@ -1,0 +1,24 @@
+{
+  "id": "104_genesis_chronicles",
+  "title": "Genesis Chronicles (Hierarchical Worldgen Showcase)",
+  "description": "Omniverse-to-chunk worldgen: 4.5-Gyr planet streamer, 400-yr history, pocket castle, walkable starship, fantastical fauna, 4-genre crafting & combinatorial spells.",
+  "genre": "sandbox_rpg",
+  "flagship": true,
+  "primitives": ["mesh", "particles", "sdf_text"],
+  "engine_version": "0.2.0",
+  "entry_script": "scripts/main.lua",
+  "pipeline": "forward",
+  "touch_preset": "dual_stick",
+  "xr_mode": "first_person",
+  "retro": {
+    "preset": "lowres_realism",
+    "pixel_height": 360,
+    "volumetric_fog": 0.48,
+    "ssao": 0.65,
+    "fog_sun_scatter": 0.78,
+    "fog_density": 0.011,
+    "fog_color": [0.55, 0.68, 0.84],
+    "fog_height": 4.2,
+    "bloom": 0.36
+  }
+}

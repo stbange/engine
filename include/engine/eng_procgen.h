@@ -98,9 +98,20 @@ eng_vec3_t eng_planet_gravity_up(eng_vec3_t planet_center, eng_vec3_t world_pos)
 bool eng_procgen_planet_mesh(const eng_planet_cfg_t *cfg, eng_mesh_data_t *out_mesh);
 
 /* --------------------------------------------------------------------------
- * 5. 3D L-System Flora & Overlap-Free 2D / Spherical Poisson Scatter
+ * 5. 3D L-System & Multi-Style Flora + Overlap-Free 2D / Spherical Poisson Scatter
  * -------------------------------------------------------------------------- */
+typedef enum {
+    ENG_FLORA_BROADLEAF = 0,
+    ENG_FLORA_CONIFER = 1,
+    ENG_FLORA_PALM = 2,
+    ENG_FLORA_CACTUS = 3,
+    ENG_FLORA_FUNGUS = 4,
+    ENG_FLORA_CRYSTAL = 5
+} eng_flora_style_t;
+
 bool eng_procgen_tree_mesh(uint64_t seed, int depth, float trunk_height, float trunk_radius, eng_mesh_data_t *out_mesh);
+bool eng_procgen_flora_mesh(uint64_t seed, eng_flora_style_t style, float height, float radius,
+                            eng_vec3_t leaf_rgb, eng_mesh_data_t *out_mesh);
 
 size_t eng_procgen_poisson_2d(uint64_t seed, float width, float height, float min_dist,
                               eng_vec2_t *out_pts, size_t max_pts);
@@ -123,6 +134,17 @@ typedef enum {
 } eng_animal_archetype_t;
 
 typedef struct {
+    float scale;          /* <= 0 defaults to 1.0 */
+    bool has_wings;       /* adds dragon/wyvern/moth wings even on quadruped/biped/serpentine */
+    float wing_span_mult; /* <= 0 defaults to 1.0 */
+    float horn_size;      /* > 0 adds dramatic swept horns/crest */
+    float tail_mult;      /* <= 0 defaults to 1.0 */
+    bool custom_colors;
+    eng_vec3_t primary_rgb;
+    eng_vec3_t accent_rgb;
+} eng_animal_traits_t;
+
+typedef struct {
     eng_mesh_data_t mesh;
     uint8_t coat_rgba[64 * 64 * 4];
     eng_skeleton_t skeleton;
@@ -141,6 +163,8 @@ typedef struct {
 } eng_person_asset_t;
 
 bool eng_procgen_animal(uint64_t seed, eng_animal_archetype_t archetype, eng_animal_asset_t *out);
+bool eng_procgen_animal_ext(uint64_t seed, eng_animal_archetype_t archetype,
+                            const eng_animal_traits_t *traits, eng_animal_asset_t *out);
 void eng_animal_asset_free(eng_animal_asset_t *a);
 
 bool eng_procgen_person(uint64_t seed, eng_person_asset_t *out);

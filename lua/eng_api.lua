@@ -346,8 +346,8 @@ function eng.procgen.scatter_poisson(seed: integer, w: number, h: number, min_di
 --- Overlap-free 3D spherical Poisson-disk scatter
 function eng.procgen.scatter_sphere(seed: integer, radius: number, min_chord: number, max_pts?: integer): table end
 
---- Generate articulated DNA animal with auto-IK gait
-function eng.procgen.animal(ent: number, seed?: integer, archetype?: string): table end
+--- Generate articulated DNA animal with auto-IK gait and optional fantasy traits
+function eng.procgen.animal(ent: number, seed?: integer, archetype?: string, traits?: table): table end
 
 --- Generate modular rigged humanoid NPC
 function eng.procgen.person(ent: number, seed?: integer): table end
@@ -579,4 +579,91 @@ function eng.sim.build_mesh(include_liquids?: boolean, pocket?: string|integer):
 
 --- Return burning cell count and average world flame position
 function eng.sim.active_fires(pocket?: string|integer): integer, number, number, number end
+
+---@class eng.gen
+eng.gen = {}
+
+--- Derive order-independent child seed in hierarchical seed DAG
+function eng.gen.seed_derive(parent_seed: integer, domain: string|integer, index?: integer): integer end
+
+--- Derive O(1) coordinate-hashed seed for lazy chunk or sector generation
+function eng.gen.seed_coord(parent_seed: integer, domain: string|integer, x: integer, y: integer, z?: integer): integer end
+
+--- Generate phonotactic conlang name (person|place|polity|religion|species|artifact)
+function eng.gen.name(seed_or_opts?: integer|table, kind?: string, lang_seed?: integer): string end
+
+--- Generate omniverse containing multiverse seeds and cross-reality rifts
+function eng.gen.omniverse(seed_or_opts?: integer|table): table end
+
+--- Generate branching multiverse timeline tree of universe seeds
+function eng.gen.multiverse(seed_or_opts?: integer|table): table end
+
+--- Generate universe physical constants and arcane_flux
+function eng.gen.universe(seed_or_opts?: integer|table, arcane_flux?: number): table end
+
+--- Generate galaxy morphology (spiral|barred_spiral|elliptical|ring|irregular)
+function eng.gen.galaxy(seed_or_opts?: integer|table): table end
+
+--- Lazily evaluate 3D galaxy sector density, nebula intensity, and star catalog
+function eng.gen.galaxy_sector(galaxy_or_seed: table|integer, sx: integer, sy: integer, sz?: integer): table end
+
+--- Generate single/binary star system with habitable zone, belts, planets, and moons
+function eng.gen.star_system(seed_or_opts?: integer|table): table end
+
+--- Create 4-tier procedural planet (fast|climatic|hydrological|geological)
+function eng.gen.planet(seed_or_opts?: integer|table): table end
+
+--- Sample planetary elevation, temperature, rainfall, wind, rivers, biome, rock & ores
+function eng.gen.planet_sample(planet: table|integer, lat_deg: number, lon_deg: number): table|nil end
+
+--- Sample diurnal/seasonal temperature, sun elevation, tide offset, wind & rain
+function eng.gen.planet_climate(planet: table|integer, lat_deg: number, day_of_year?: number, hour?: number): table end
+
+--- Lazily build seamless shared-edge terrain chunk mesh and center biome sample
+function eng.gen.planet_chunk(planet: table|integer, cx: integer, cz: integer, chunk_size?: number, grid_res?: integer): table|nil end
+
+--- Generate biologically grounded or fantastical flora/fauna species profile
+function eng.gen.species(seed_or_opts?: integer|table, is_flora?: boolean, fantasy?: number): table end
+
+--- Build procedural 3D flora mesh (broadleaf|conifer|palm|cactus|fungus|crystal)
+function eng.gen.flora_mesh(seed?: integer, style?: string, height?: number, radius?: number, color?: table): integer end
+
+--- Simulate multi-century civilization history, rulers, dynasties, religions & quests
+function eng.gen.history(seed_or_opts?: integer|table): table end
+
+--- Generate BFS-verified multi-story walkable building floorplan, props & lights
+function eng.gen.building_plan(kind?: string, seed_or_opts?: integer|table): table end
+
+--- Generate settlement layout (camp|village|walled_town|castle_town|city|spaceport)
+function eng.gen.settlement_plan(kind?: string, seed_or_opts?: integer|table): table end
+
+--- Generate vehicle specs and walkable cabin plan (cart..spaceship)
+function eng.gen.vehicle_plan(kind?: string, seed_or_opts?: integer|table): table end
+
+--- Generate 4-genre weapon (fantasy|makeshift|contemporary|sci_fi) with composite 3D mesh
+function eng.gen.weapon(kind_or_opts?: string|table, opts?: table): table end
+
+--- Generate layered armor or EVA/powered exosuit with 8-channel resistance profile
+function eng.gen.armor(kind_or_opts?: string|table, opts?: table): table end
+
+--- Generate utility tool, gadget, consumable, or trap across 4 genres
+function eng.gen.utility(kind_or_opts?: string|table, opts?: table): table end
+
+--- Generate procedural magic tradition, resource cost, dominant essence & overload risk
+function eng.gen.magic_system(seed_or_opts?: integer|table, arcane_flux?: number): table end
+
+--- Generate combinatorial spell (delivery x essence x modifiers) with audio/VFX profile
+function eng.gen.spell(seed_or_opts?: integer|table): table end
+
+--- Craft weapon from physical material properties (hardness, toughness, conductivity, magic)
+function eng.gen.craft_weapon(kind: string, primary_mat: string, binding_mat?: string, skill?: integer, seed?: integer): table end
+
+--- Disassemble weapon into raw materials and salvage components
+function eng.gen.salvage_weapon(weapon: table, skill?: number, seed?: integer): table end
+
+--- Compute dynamic scarcity/war/distance merchant price
+function eng.gen.economy_price(base_value: number, scarcity?: number, war_factor?: number, distance_factor?: number): number end
+
+--- Roll context-aware gold, weapons, armor & utilities loot drop
+function eng.gen.loot_roll(context?: string, tier?: integer, genre?: string, seed?: integer): table end
 

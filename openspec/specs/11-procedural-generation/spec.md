@@ -34,7 +34,7 @@ The engine SHALL generate 3D/voxel animals from seed or DNA descriptors (`quadru
 - **THEN** the generated creature mesh, coat texture, 4-leg skeleton, and procedural IK gait animate smoothly without external `.glb` files
 
 ### Requirement: L-System Flora, Poisson Scatter, and Multi-Seed Fuzz Doctor
-The engine SHALL provide 3D L-system flora builders, overlap-free 2D/spherical Poisson-disk scatter, and `--doctor --fuzz-seeds <N>` to verify procedural scenes across `N` seeds in headless CI.
+The engine SHALL provide 3D L-system and multi-style flora builders (`conifer`, `broadleaf`, `palm`, `cactus`, `fungus`, `crystal`), extended creature trait silhouettes (wings, horns, crests, tails), overlap-free 2D/spherical Poisson-disk scatter, and `--doctor --fuzz-seeds <N>` to verify procedural scenes across `N` seeds in headless CI (see also `15-hierarchical-worldgen`).
 
 #### Scenario: Multi-seed procedural scene validation
 - **WHEN** `./engine --headless --doctor --fuzz-seeds 10 --game <dir>` runs on a procedural game

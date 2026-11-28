@@ -40,5 +40,6 @@
 #include "eng_replay.h"
 #include "eng_capture.h"
 #include "eng_sim.h"
+#include "eng_gen.h"
 
 #endif /* ENGINE_H */

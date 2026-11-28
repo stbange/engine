@@ -102,6 +102,8 @@ struct eng_runtime_s {
     size_t emitter_count;
     eng_sim_t *sims[ENG_MAX_RT_POCKETS];
     uint32_t sim_meshes[ENG_MAX_RT_POCKETS];
+    eng_gen_planet_t *gen_planets[8];
+    size_t gen_planet_count;
 
     lua_State *L;
     int sandbox_ref;
@@ -1698,8 +1700,25 @@ static int l_proc_animal(lua_State *L) {
         (strcmp(arch_s, "aquatic") == 0) ? ENG_ANIMAL_AQUATIC :
         (strcmp(arch_s, "serpentine") == 0) ? ENG_ANIMAL_SERPENTINE : ENG_ANIMAL_QUADRUPED;
 
+    eng_animal_traits_t tr;
+    memset(&tr, 0, sizeof(tr));
+    bool has_tr = lua_istable(L, 4);
+    if (has_tr) {
+        lua_getfield(L, 4, "scale"); if (lua_isnumber(L, -1)) tr.scale = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "has_wings"); if (!lua_isnil(L, -1)) tr.has_wings = lua_toboolean(L, -1) != 0; lua_pop(L, 1);
+        lua_getfield(L, 4, "wing_span"); if (lua_isnumber(L, -1)) tr.wing_span_mult = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "horn_size"); if (lua_isnumber(L, -1)) tr.horn_size = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "tail_mult"); if (lua_isnumber(L, -1)) tr.tail_mult = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "primary_rgb");
+        if (lua_istable(L, -1)) { tr.custom_colors = true; tr.primary_rgb = opt_tbl_v3(L, lua_gettop(L), eng_v3(0.5f, 0.5f, 0.5f)); }
+        lua_pop(L, 1);
+        lua_getfield(L, 4, "accent_rgb");
+        if (lua_istable(L, -1)) { tr.accent_rgb = opt_tbl_v3(L, lua_gettop(L), eng_v3(0.8f, 0.7f, 0.4f)); }
+        lua_pop(L, 1);
+    }
+
     eng_animal_asset_t aa;
-    if (!eng_procgen_animal(seed, arch, &aa)) return 0;
+    if (!eng_procgen_animal_ext(seed, arch, has_tr ? &tr : NULL, &aa)) return 0;
     uint32_t mid = eng_asset_upload_mesh(rt->assets, "proc_animal", &aa.mesh);
     uint32_t tid = eng_asset_create_texture_rgba(rt->assets, "proc_coat", 64, 64, aa.coat_rgba, true);
 
@@ -2568,6 +2587,782 @@ static int l_sim_active_fires(lua_State *L) {
     return 4;
 }
 
+/* ==========================================================================
+ * Hierarchical Multi-Scale Procedural Generation Bindings (eng.gen.*)
+ * ========================================================================== */
+static uint64_t lua_seed53(uint64_t s) { return (s & 0x001FFFFFFFFFFFFFull) ? (s & 0x001FFFFFFFFFFFFFull) : 1ull; }
+static uint64_t opt_seed_tbl(lua_State *L, int idx, uint64_t def) {
+    if (lua_type(L, idx) == LUA_TNUMBER) return lua_seed53((uint64_t)lua_tonumber(L, idx));
+    if (lua_istable(L, idx)) {
+        lua_getfield(L, idx, "seed");
+        uint64_t s = lua_isnumber(L, -1) ? lua_seed53((uint64_t)lua_tonumber(L, -1)) : def;
+        lua_pop(L, 1);
+        return s;
+    }
+    return def;
+}
+static int parse_genre_str(const char *s) {
+    if (!s || !s[0]) return -1;
+    if (strcmp(s, "fantasy") == 0) return ENG_GENRE_FANTASY;
+    if (strcmp(s, "makeshift") == 0) return ENG_GENRE_MAKESHIFT;
+    if (strcmp(s, "contemporary") == 0 || strcmp(s, "modern") == 0) return ENG_GENRE_CONTEMPORARY;
+    if (strcmp(s, "sci_fi") == 0 || strcmp(s, "scifi") == 0) return ENG_GENRE_SCI_FI;
+    return -1;
+}
+static void push_rgb_tbl(lua_State *L, eng_vec3_t c) {
+    lua_newtable(L);
+    lua_pushnumber(L, c.x); lua_rawseti(L, -2, 1);
+    lua_pushnumber(L, c.y); lua_rawseti(L, -2, 2);
+    lua_pushnumber(L, c.z); lua_rawseti(L, -2, 3);
+}
+static void push_planet_sample(lua_State *L, const eng_planet_sample_t *s) {
+    lua_newtable(L);
+    lua_pushnumber(L, s->elevation_m); lua_setfield(L, -2, "elevation_m");
+    lua_pushnumber(L, s->temp_c); lua_setfield(L, -2, "temp_c");
+    lua_pushnumber(L, s->rainfall_mm); lua_setfield(L, -2, "rainfall_mm");
+    lua_pushnumber(L, s->wind_x); lua_setfield(L, -2, "wind_x");
+    lua_pushnumber(L, s->wind_z); lua_setfield(L, -2, "wind_z");
+    lua_pushnumber(L, s->river_flux); lua_setfield(L, -2, "river_flux");
+    lua_pushnumber(L, s->fertility); lua_setfield(L, -2, "fertility");
+    lua_pushstring(L, eng_gen_biome_name(s->biome)); lua_setfield(L, -2, "biome");
+    lua_pushinteger(L, s->rock_type); lua_setfield(L, -2, "rock_type");
+    lua_pushinteger(L, (lua_Integer)s->ore_mask); lua_setfield(L, -2, "ore_mask");
+    lua_pushnumber(L, s->cave_density); lua_setfield(L, -2, "cave_density");
+}
+static void push_star_tbl(lua_State *L, const eng_gen_star_t *st) {
+    static const char *const k_sc[11] = {"O","B","A","F","G","K","M","red_giant","white_dwarf","neutron","black_hole"};
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(st->seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, st->name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, k_sc[st->spectral_class < 11 ? st->spectral_class : 4]); lua_setfield(L, -2, "spectral");
+    lua_pushnumber(L, st->mass_solar); lua_setfield(L, -2, "mass_solar");
+    lua_pushnumber(L, st->luminosity); lua_setfield(L, -2, "luminosity");
+    lua_pushnumber(L, st->temp_k); lua_setfield(L, -2, "temp_k");
+    push_rgb_tbl(L, st->color_rgb); lua_setfield(L, -2, "color");
+    push_rgb_tbl(L, st->pos_ly); lua_setfield(L, -2, "pos_ly");
+}
+static void push_building_tbl(lua_State *L, const eng_gen_building_t *b) {
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(b->seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, b->kind); lua_setfield(L, -2, "kind");
+    lua_pushboolean(L, b->prefer_pocket); lua_setfield(L, -2, "prefer_pocket");
+    lua_pushinteger(L, b->floors); lua_setfield(L, -2, "floors");
+    lua_pushnumber(L, b->width); lua_setfield(L, -2, "width");
+    lua_pushnumber(L, b->height); lua_setfield(L, -2, "height");
+    lua_pushnumber(L, b->depth); lua_setfield(L, -2, "depth");
+    lua_pushboolean(L, b->all_rooms_reachable); lua_setfield(L, -2, "all_rooms_reachable");
+    push_rgb_tbl(L, b->wall_rgb); lua_setfield(L, -2, "wall_rgb");
+    push_rgb_tbl(L, b->roof_rgb); lua_setfield(L, -2, "roof_rgb");
+    push_rgb_tbl(L, b->floor_rgb); lua_setfield(L, -2, "floor_rgb");
+    lua_newtable(L);
+    for (int i = 0; i < b->room_count; i++) {
+        lua_newtable(L);
+        lua_pushinteger(L, b->rooms[i].floor); lua_setfield(L, -2, "floor");
+        lua_pushnumber(L, b->rooms[i].x); lua_setfield(L, -2, "x");
+        lua_pushnumber(L, b->rooms[i].y); lua_setfield(L, -2, "y");
+        lua_pushnumber(L, b->rooms[i].z); lua_setfield(L, -2, "z");
+        lua_pushnumber(L, b->rooms[i].w); lua_setfield(L, -2, "w");
+        lua_pushnumber(L, b->rooms[i].h); lua_setfield(L, -2, "h");
+        lua_pushnumber(L, b->rooms[i].d); lua_setfield(L, -2, "d");
+        lua_pushstring(L, b->rooms[i].role); lua_setfield(L, -2, "role");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "rooms");
+    lua_newtable(L);
+    for (int i = 0; i < b->door_count; i++) {
+        lua_newtable(L);
+        lua_pushinteger(L, b->doors[i].floor); lua_setfield(L, -2, "floor");
+        lua_pushinteger(L, b->doors[i].room_a); lua_setfield(L, -2, "room_a");
+        lua_pushinteger(L, b->doors[i].room_b); lua_setfield(L, -2, "room_b");
+        lua_pushnumber(L, b->doors[i].x); lua_setfield(L, -2, "x");
+        lua_pushnumber(L, b->doors[i].y); lua_setfield(L, -2, "y");
+        lua_pushnumber(L, b->doors[i].z); lua_setfield(L, -2, "z");
+        lua_pushnumber(L, b->doors[i].width); lua_setfield(L, -2, "width");
+        lua_pushnumber(L, b->doors[i].height); lua_setfield(L, -2, "height");
+        lua_pushboolean(L, b->doors[i].axis_x); lua_setfield(L, -2, "axis_x");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "doors");
+    lua_newtable(L);
+    for (int i = 0; i < b->prop_count; i++) {
+        lua_newtable(L);
+        lua_pushinteger(L, b->props[i].floor); lua_setfield(L, -2, "floor");
+        lua_pushnumber(L, b->props[i].x); lua_setfield(L, -2, "x");
+        lua_pushnumber(L, b->props[i].y); lua_setfield(L, -2, "y");
+        lua_pushnumber(L, b->props[i].z); lua_setfield(L, -2, "z");
+        lua_pushnumber(L, b->props[i].sx); lua_setfield(L, -2, "sx");
+        lua_pushnumber(L, b->props[i].sy); lua_setfield(L, -2, "sy");
+        lua_pushnumber(L, b->props[i].sz); lua_setfield(L, -2, "sz");
+        lua_pushstring(L, b->props[i].kind); lua_setfield(L, -2, "kind");
+        push_rgb_tbl(L, b->props[i].color); lua_setfield(L, -2, "color");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "props");
+    lua_newtable(L);
+    for (int i = 0; i < b->light_count; i++) {
+        lua_newtable(L);
+        lua_pushnumber(L, b->lights[i].x); lua_setfield(L, -2, "x");
+        lua_pushnumber(L, b->lights[i].y); lua_setfield(L, -2, "y");
+        lua_pushnumber(L, b->lights[i].z); lua_setfield(L, -2, "z");
+        push_rgb_tbl(L, b->lights[i].color); lua_setfield(L, -2, "color");
+        lua_pushnumber(L, b->lights[i].range); lua_setfield(L, -2, "range");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "lights");
+}
+static void push_weapon_tbl(lua_State *L, eng_runtime_t *rt, const eng_gen_weapon_t *w, bool with_mesh) {
+    static const char *const k_gn[4] = {"fantasy", "makeshift", "contemporary", "sci_fi"};
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(w->seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, k_gn[w->genre & 3]); lua_setfield(L, -2, "genre");
+    lua_pushstring(L, w->kind); lua_setfield(L, -2, "kind");
+    lua_pushstring(L, w->name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, w->material); lua_setfield(L, -2, "material");
+    lua_pushstring(L, w->enchant_element); lua_setfield(L, -2, "enchant_element");
+    lua_pushboolean(L, w->is_ranged); lua_setfield(L, -2, "is_ranged");
+    lua_pushboolean(L, w->is_energy); lua_setfield(L, -2, "is_energy");
+    lua_pushnumber(L, w->mass_kg); lua_setfield(L, -2, "mass_kg");
+    lua_pushnumber(L, w->damage_physical); lua_setfield(L, -2, "damage");
+    lua_pushnumber(L, w->damage_elemental); lua_setfield(L, -2, "elemental_damage");
+    lua_pushnumber(L, w->fire_rate_hz); lua_setfield(L, -2, "fire_rate");
+    lua_pushnumber(L, w->proj_speed_ms); lua_setfield(L, -2, "proj_speed");
+    lua_pushnumber(L, w->range_m); lua_setfield(L, -2, "range");
+    lua_pushnumber(L, w->recoil); lua_setfield(L, -2, "recoil");
+    lua_pushnumber(L, w->durability); lua_setfield(L, -2, "durability");
+    lua_pushnumber(L, w->jam_chance); lua_setfield(L, -2, "jam_chance");
+    lua_pushinteger(L, w->mag_size); lua_setfield(L, -2, "mag_size");
+    lua_pushinteger(L, w->rarity); lua_setfield(L, -2, "rarity");
+    lua_pushinteger(L, w->value_gold); lua_setfield(L, -2, "value");
+    push_rgb_tbl(L, w->primary_rgb); lua_setfield(L, -2, "color");
+    lua_pushnumber(L, w->metallic); lua_setfield(L, -2, "metallic");
+    if (with_mesh && rt) {
+        eng_mesh_data_t md;
+        if (eng_gen_weapon_build_mesh(w, &md)) {
+            uint32_t mid = eng_asset_upload_mesh(rt->assets, "gen_weapon", &md);
+            eng_mesh_data_free(&md);
+            lua_pushinteger(L, (lua_Integer)mid); lua_setfield(L, -2, "mesh_id");
+        }
+    }
+}
+static void push_armor_tbl(lua_State *L, const eng_gen_armor_t *a) {
+    static const char *const k_gn[4] = {"fantasy", "makeshift", "contemporary", "sci_fi"};
+    static const char *const k_ch[8] = {"slash", "pierce", "blunt", "ballistic", "thermal", "cryo", "electric", "caustic"};
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(a->seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, k_gn[a->genre & 3]); lua_setfield(L, -2, "genre");
+    lua_pushstring(L, a->kind); lua_setfield(L, -2, "kind");
+    lua_pushstring(L, a->slot); lua_setfield(L, -2, "slot");
+    lua_pushstring(L, a->name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, a->material); lua_setfield(L, -2, "material");
+    lua_pushnumber(L, a->mass_kg); lua_setfield(L, -2, "mass_kg");
+    lua_pushnumber(L, a->thermal_insulation); lua_setfield(L, -2, "thermal_insulation");
+    lua_pushnumber(L, a->waterproof); lua_setfield(L, -2, "waterproof");
+    lua_pushnumber(L, a->o2_supply_sec); lua_setfield(L, -2, "o2_supply_sec");
+    lua_pushnumber(L, a->speed_mult); lua_setfield(L, -2, "speed_mult");
+    lua_pushnumber(L, a->durability); lua_setfield(L, -2, "durability");
+    lua_pushinteger(L, a->value_gold); lua_setfield(L, -2, "value");
+    push_rgb_tbl(L, a->primary_rgb); lua_setfield(L, -2, "color");
+    lua_newtable(L);
+    for (int i = 0; i < 8; i++) { lua_pushnumber(L, a->resist[i]); lua_setfield(L, -2, k_ch[i]); }
+    lua_setfield(L, -2, "resist");
+}
+static void push_utility_tbl(lua_State *L, const eng_gen_utility_t *u) {
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(u->seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, u->kind); lua_setfield(L, -2, "kind");
+    lua_pushstring(L, u->name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, u->effect); lua_setfield(L, -2, "effect");
+    lua_pushnumber(L, u->power); lua_setfield(L, -2, "power");
+    lua_pushnumber(L, u->range_m); lua_setfield(L, -2, "range");
+    lua_pushnumber(L, u->duration_sec); lua_setfield(L, -2, "duration");
+    lua_pushinteger(L, u->charges); lua_setfield(L, -2, "charges");
+    lua_pushnumber(L, u->mass_kg); lua_setfield(L, -2, "mass_kg");
+    lua_pushinteger(L, u->value_gold); lua_setfield(L, -2, "value");
+    push_rgb_tbl(L, u->color_rgb); lua_setfield(L, -2, "color");
+}
+
+static int l_gen_seed_derive(lua_State *L) {
+    uint64_t p = (uint64_t)luaL_checknumber(L, 1);
+    uint32_t tag = (lua_type(L, 2) == LUA_TSTRING) ? (uint32_t)eng_seed_str(0, lua_tostring(L, 2)) : (uint32_t)luaL_optinteger(L, 2, 1);
+    uint64_t idx = (uint64_t)luaL_optnumber(L, 3, 0);
+    lua_pushnumber(L, (double)lua_seed53(eng_seed_derive(p, tag, idx)));
+    return 1;
+}
+static int l_gen_seed_coord(lua_State *L) {
+    uint64_t p = (uint64_t)luaL_checknumber(L, 1);
+    uint32_t tag = (lua_type(L, 2) == LUA_TSTRING) ? (uint32_t)eng_seed_str(0, lua_tostring(L, 2)) : (uint32_t)luaL_optinteger(L, 2, 1);
+    lua_pushnumber(L, (double)lua_seed53(eng_seed_coord3(p, tag, (int32_t)luaL_checkinteger(L, 3),
+                                                         (int32_t)luaL_checkinteger(L, 4), (int32_t)luaL_optinteger(L, 5, 0))));
+    return 1;
+}
+static int l_gen_name(lua_State *L) {
+    uint64_t seed = opt_seed_tbl(L, 1, 42ull);
+    const char *ks = luaL_optstring(L, 2, "place");
+    eng_name_kind_t nk = (strcmp(ks, "person") == 0) ? ENG_NAME_PERSON : (strcmp(ks, "polity") == 0) ? ENG_NAME_POLITY
+                       : (strcmp(ks, "religion") == 0) ? ENG_NAME_RELIGION : (strcmp(ks, "species") == 0) ? ENG_NAME_SPECIES
+                       : (strcmp(ks, "artifact") == 0) ? ENG_NAME_ARTIFACT : ENG_NAME_PLACE;
+    eng_lang_t lang;
+    eng_gen_language((uint64_t)luaL_optnumber(L, 3, (double)seed), &lang);
+    char buf[64];
+    eng_gen_name(&lang, seed, nk, buf, sizeof(buf));
+    lua_pushstring(L, buf);
+    return 1;
+}
+static int l_gen_omniverse(lua_State *L) {
+    eng_gen_omniverse_t om;
+    eng_gen_omniverse(opt_seed_tbl(L, 1, 1ull), &om);
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(om.seed)); lua_setfield(L, -2, "seed");
+    lua_newtable(L);
+    for (int i = 0; i < om.multiverse_count; i++) { lua_pushnumber(L, (double)lua_seed53(om.multiverse_seeds[i])); lua_rawseti(L, -2, i + 1); }
+    lua_setfield(L, -2, "multiverses");
+    lua_newtable(L);
+    for (int i = 0; i < om.rift_count; i++) {
+        lua_newtable(L);
+        lua_pushinteger(L, om.rift_a[i] + 1); lua_setfield(L, -2, "a");
+        lua_pushinteger(L, om.rift_b[i] + 1); lua_setfield(L, -2, "b");
+        lua_pushnumber(L, om.rift_stability[i]); lua_setfield(L, -2, "stability");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "rifts");
+    return 1;
+}
+static int l_gen_multiverse(lua_State *L) {
+    eng_gen_multiverse_t mv;
+    eng_gen_multiverse(opt_seed_tbl(L, 1, 2ull), &mv);
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(mv.seed)); lua_setfield(L, -2, "seed");
+    lua_pushnumber(L, mv.arcane_bias); lua_setfield(L, -2, "arcane_bias");
+    lua_newtable(L);
+    for (int i = 0; i < mv.universe_count; i++) {
+        lua_newtable(L);
+        lua_pushnumber(L, (double)lua_seed53(mv.universe_seeds[i])); lua_setfield(L, -2, "seed");
+        lua_pushinteger(L, mv.parent_branch[i] + 1); lua_setfield(L, -2, "parent");
+        lua_pushnumber(L, mv.divergence_gyr[i]); lua_setfield(L, -2, "divergence_gyr");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "universes");
+    return 1;
+}
+static int l_gen_universe(lua_State *L) {
+    float af = -1.0f;
+    if (lua_istable(L, 1)) { lua_getfield(L, 1, "arcane_flux"); if (lua_isnumber(L, -1)) af = (float)lua_tonumber(L, -1); lua_pop(L, 1); }
+    else if (lua_isnumber(L, 2)) af = (float)lua_tonumber(L, 2);
+    eng_gen_universe_t u;
+    eng_gen_universe(opt_seed_tbl(L, 1, 3ull), af, &u);
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(u.seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, u.name); lua_setfield(L, -2, "name");
+    lua_pushnumber(L, u.grav_const); lua_setfield(L, -2, "grav_const");
+    lua_pushnumber(L, u.light_speed); lua_setfield(L, -2, "light_speed");
+    lua_pushnumber(L, u.metallicity_rate); lua_setfield(L, -2, "metallicity_rate");
+    lua_pushnumber(L, u.life_bias); lua_setfield(L, -2, "life_bias");
+    lua_pushnumber(L, u.arcane_flux); lua_setfield(L, -2, "arcane_flux");
+    lua_pushnumber(L, u.age_gyr); lua_setfield(L, -2, "age_gyr");
+    return 1;
+}
+static int l_gen_galaxy(lua_State *L) {
+    int morph = -1;
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "type");
+        if (lua_isstring(L, -1)) {
+            const char *m = lua_tostring(L, -1);
+            morph = (strcmp(m, "spiral") == 0) ? 0 : (strcmp(m, "barred_spiral") == 0 ? 1 : (strcmp(m, "elliptical") == 0 ? 2 : (strcmp(m, "ring") == 0 ? 3 : 4)));
+        }
+        lua_pop(L, 1);
+    }
+    eng_gen_galaxy_t g;
+    eng_gen_galaxy(opt_seed_tbl(L, 1, 4ull), NULL, morph, &g);
+    static const char *const k_mo[5] = {"spiral", "barred_spiral", "elliptical", "ring", "irregular"};
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(g.seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, g.name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, k_mo[g.morph]); lua_setfield(L, -2, "type");
+    lua_pushinteger(L, g.arms); lua_setfield(L, -2, "arms");
+    lua_pushnumber(L, g.radius_ly); lua_setfield(L, -2, "radius_ly");
+    lua_pushnumber(L, g.metallicity); lua_setfield(L, -2, "metallicity");
+    return 1;
+}
+static int l_gen_galaxy_sector(lua_State *L) {
+    eng_gen_galaxy_t g;
+    eng_gen_galaxy(opt_seed_tbl(L, 1, 4ull), NULL, 0, &g);
+    eng_gen_sector_t sec;
+    eng_gen_galaxy_sector(&g, (int32_t)luaL_checkinteger(L, 2), (int32_t)luaL_checkinteger(L, 3), (int32_t)luaL_optinteger(L, 4, 0), &sec);
+    lua_newtable(L);
+    lua_pushnumber(L, sec.density); lua_setfield(L, -2, "density");
+    lua_pushnumber(L, sec.nebula_intensity); lua_setfield(L, -2, "nebula");
+    lua_newtable(L);
+    for (int i = 0; i < sec.star_count; i++) { push_star_tbl(L, &sec.stars[i]); lua_rawseti(L, -2, i + 1); }
+    lua_setfield(L, -2, "stars");
+    return 1;
+}
+static int l_gen_star_system(lua_State *L) {
+    eng_gen_star_system_t sys;
+    eng_gen_star_system(opt_seed_tbl(L, 1, 42ull), NULL, &sys);
+    static const char *const k_wk[8] = {"rocky_barren","terrestrial","ocean","desert","ice","lava","gas_giant","ice_giant"};
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(sys.seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, sys.name); lua_setfield(L, -2, "name");
+    lua_pushnumber(L, sys.hz_inner_au); lua_setfield(L, -2, "hz_inner_au");
+    lua_pushnumber(L, sys.hz_outer_au); lua_setfield(L, -2, "hz_outer_au");
+    lua_pushnumber(L, sys.frost_line_au); lua_setfield(L, -2, "frost_line_au");
+    lua_newtable(L);
+    for (int i = 0; i < sys.star_count; i++) { push_star_tbl(L, &sys.stars[i]); lua_rawseti(L, -2, i + 1); }
+    lua_setfield(L, -2, "stars");
+    lua_newtable(L);
+    for (int i = 0; i < sys.planet_count; i++) {
+        const eng_gen_planet_summary_t *pl = &sys.planets[i];
+        lua_newtable(L);
+        lua_pushnumber(L, (double)lua_seed53(pl->seed)); lua_setfield(L, -2, "seed");
+        lua_pushstring(L, pl->name); lua_setfield(L, -2, "name");
+        lua_pushstring(L, k_wk[pl->kind]); lua_setfield(L, -2, "kind");
+        lua_pushnumber(L, pl->orbit_au); lua_setfield(L, -2, "orbit_au");
+        lua_pushnumber(L, pl->radius_km); lua_setfield(L, -2, "radius_km");
+        lua_pushnumber(L, pl->gravity_g); lua_setfield(L, -2, "gravity_g");
+        lua_pushnumber(L, pl->surface_temp_c); lua_setfield(L, -2, "surface_temp_c");
+        lua_pushnumber(L, pl->water_fraction); lua_setfield(L, -2, "water_fraction");
+        lua_pushboolean(L, pl->has_rings); lua_setfield(L, -2, "has_rings");
+        lua_pushboolean(L, pl->habitable); lua_setfield(L, -2, "habitable");
+        lua_newtable(L);
+        for (int m = 0; m < pl->moon_count; m++) {
+            lua_newtable(L);
+            lua_pushnumber(L, (double)lua_seed53(pl->moons[m].seed)); lua_setfield(L, -2, "seed");
+            lua_pushstring(L, pl->moons[m].name); lua_setfield(L, -2, "name");
+            lua_pushnumber(L, pl->moons[m].radius_km); lua_setfield(L, -2, "radius_km");
+            lua_pushnumber(L, pl->moons[m].tidal_heat); lua_setfield(L, -2, "tidal_heat");
+            lua_pushboolean(L, pl->moons[m].subsurface_ocean); lua_setfield(L, -2, "subsurface_ocean");
+            lua_rawseti(L, -2, m + 1);
+        }
+        lua_setfield(L, -2, "moons");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "planets");
+    lua_newtable(L);
+    for (int i = 0; i < sys.belt_count; i++) {
+        lua_newtable(L);
+        lua_pushnumber(L, sys.belts[i].inner_au); lua_setfield(L, -2, "inner_au");
+        lua_pushnumber(L, sys.belts[i].outer_au); lua_setfield(L, -2, "outer_au");
+        lua_pushnumber(L, sys.belts[i].density); lua_setfield(L, -2, "density");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "belts");
+    return 1;
+}
+static int l_gen_planet(lua_State *L) {
+    eng_runtime_t *rt = get_rt(L);
+    uint64_t seed = opt_seed_tbl(L, 1, 42ull);
+    eng_planet_tier_t tier = ENG_PLANET_TIER_HYDROLOGICAL;
+    float radius_km = 6371.0f, sea_bias = 0.0f;
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "tier");
+        if (lua_type(L, -1) == LUA_TSTRING) {
+            const char *ts = lua_tostring(L, -1);
+            tier = (strcmp(ts, "fast") == 0) ? ENG_PLANET_TIER_FAST
+                 : (strcmp(ts, "climatic") == 0) ? ENG_PLANET_TIER_CLIMATIC
+                 : (strcmp(ts, "geological") == 0) ? ENG_PLANET_TIER_GEOLOGICAL : ENG_PLANET_TIER_HYDROLOGICAL;
+        } else if (lua_type(L, -1) == LUA_TNUMBER) {
+            tier = (eng_planet_tier_t)lua_tointeger(L, -1);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 1, "radius_km"); if (lua_isnumber(L, -1)) radius_km = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 1, "sea_level_bias"); if (lua_isnumber(L, -1)) sea_bias = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+    }
+    size_t slot = rt->gen_planet_count % 8u;
+    eng_gen_planet_destroy(rt->gen_planets[slot]);
+    rt->gen_planets[slot] = eng_gen_planet_create(seed, tier, NULL, NULL, radius_km, sea_bias);
+    rt->gen_planet_count++;
+    eng_planet_geo_report_t rep = eng_gen_planet_geo_report(rt->gen_planets[slot]);
+    lua_newtable(L);
+    lua_pushinteger(L, (lua_Integer)(slot + 1u)); lua_setfield(L, -2, "id");
+    lua_pushnumber(L, (double)lua_seed53(seed)); lua_setfield(L, -2, "seed");
+    lua_pushinteger(L, (lua_Integer)tier); lua_setfield(L, -2, "tier");
+    lua_pushinteger(L, rep.tectonic_plates); lua_setfield(L, -2, "tectonic_plates");
+    lua_pushnumber(L, rep.magnetic_field); lua_setfield(L, -2, "magnetic_field");
+    lua_pushnumber(L, rep.o2_fraction); lua_setfield(L, -2, "o2_fraction");
+    lua_pushnumber(L, rep.erosion_applied); lua_setfield(L, -2, "erosion_applied");
+    return 1;
+}
+static eng_gen_planet_t *get_planet_arg(lua_State *L, eng_runtime_t *rt, int idx) {
+    int id = 0;
+    if (lua_istable(L, idx)) { lua_getfield(L, idx, "id"); id = (int)lua_tointeger(L, -1); lua_pop(L, 1); }
+    else if (lua_isnumber(L, idx)) id = (int)lua_tointeger(L, idx);
+    return (id >= 1 && id <= 8) ? rt->gen_planets[id - 1] : NULL;
+}
+static int l_gen_planet_sample(lua_State *L) {
+    eng_gen_planet_t *p = get_planet_arg(L, get_rt(L), 1);
+    if (!p) { lua_pushnil(L); return 1; }
+    eng_planet_sample_t s;
+    eng_gen_planet_sample(p, chk_f(L, 2), chk_f(L, 3), &s);
+    push_planet_sample(L, &s);
+    return 1;
+}
+static int l_gen_planet_climate(lua_State *L) {
+    eng_gen_planet_t *p = get_planet_arg(L, get_rt(L), 1);
+    eng_climate_state_t cs;
+    eng_gen_planet_climate_at(p, chk_f(L, 2), opt_f(L, 3, 180.0f), opt_f(L, 4, 12.0f), &cs);
+    lua_newtable(L);
+    lua_pushnumber(L, cs.local_temp_c); lua_setfield(L, -2, "temp_c");
+    lua_pushnumber(L, cs.sun_elevation_deg); lua_setfield(L, -2, "sun_deg");
+    lua_pushnumber(L, cs.tide_offset_m); lua_setfield(L, -2, "tide_m");
+    lua_pushnumber(L, cs.wind_speed_ms); lua_setfield(L, -2, "wind_ms");
+    lua_pushnumber(L, cs.rain_intensity); lua_setfield(L, -2, "rain");
+    return 1;
+}
+static int l_gen_planet_chunk(lua_State *L) {
+    eng_runtime_t *rt = get_rt(L);
+    eng_gen_planet_t *p = get_planet_arg(L, rt, 1);
+    if (!p) { lua_pushnil(L); return 1; }
+    int32_t cx = (int32_t)luaL_checkinteger(L, 2), cz = (int32_t)luaL_checkinteger(L, 3);
+    float csz = opt_f(L, 4, 24.0f);
+    int gres = (int)luaL_optinteger(L, 5, 16);
+    eng_mesh_data_t md;
+    eng_planet_sample_t ctr;
+    if (!eng_gen_planet_build_chunk(p, cx, cz, csz, gres, &md, &ctr)) { lua_pushnil(L); return 1; }
+    uint32_t mid = eng_asset_upload_mesh(rt->assets, "gen_chunk", &md);
+    eng_mesh_data_free(&md);
+    lua_newtable(L);
+    lua_pushinteger(L, (lua_Integer)mid); lua_setfield(L, -2, "mesh_id");
+    lua_pushinteger(L, cx); lua_setfield(L, -2, "cx");
+    lua_pushinteger(L, cz); lua_setfield(L, -2, "cz");
+    lua_pushnumber(L, csz); lua_setfield(L, -2, "chunk_size");
+    push_planet_sample(L, &ctr); lua_setfield(L, -2, "center");
+    return 1;
+}
+static int l_gen_species(lua_State *L) {
+    uint64_t seed = opt_seed_tbl(L, 1, 77ull);
+    bool is_flora = false;
+    eng_bio_env_t env = eng_bio_env_default();
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "flora"); if (!lua_isnil(L, -1)) is_flora = lua_toboolean(L, -1) != 0; lua_pop(L, 1);
+        lua_getfield(L, 1, "gravity_g"); if (lua_isnumber(L, -1)) env.gravity_g = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 1, "star_temp_k"); if (lua_isnumber(L, -1)) env.star_temp_k = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 1, "temp_c"); if (lua_isnumber(L, -1)) env.temp_c = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 1, "moisture"); if (lua_isnumber(L, -1)) env.moisture = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 1, "fantasy"); if (lua_isnumber(L, -1)) env.fantasy = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+    } else {
+        is_flora = lua_toboolean(L, 2) != 0;
+        if (lua_isnumber(L, 3)) env.fantasy = (float)lua_tonumber(L, 3);
+    }
+    eng_gen_species_t sp;
+    eng_gen_species(seed, is_flora, &env, &sp);
+    static const char *const k_aa[6] = {"quadruped", "biped", "avian", "insectoid", "aquatic", "serpentine"};
+    static const char *const k_fl[6] = {"broadleaf", "conifer", "palm", "cactus", "fungus", "crystal"};
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(sp.seed)); lua_setfield(L, -2, "seed");
+    lua_pushboolean(L, sp.is_flora); lua_setfield(L, -2, "is_flora");
+    lua_pushstring(L, sp.name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, sp.diet); lua_setfield(L, -2, "diet");
+    lua_pushstring(L, sp.integument); lua_setfield(L, -2, "integument");
+    lua_pushstring(L, sp.harvest_mat); lua_setfield(L, -2, "harvest_mat");
+    lua_pushstring(L, sp.element); lua_setfield(L, -2, "element");
+    lua_pushstring(L, k_aa[sp.animal_arch]); lua_setfield(L, -2, "archetype");
+    lua_pushstring(L, k_fl[sp.flora_style]); lua_setfield(L, -2, "flora_style");
+    lua_pushnumber(L, sp.mass_kg); lua_setfield(L, -2, "mass_kg");
+    lua_pushnumber(L, sp.height_m); lua_setfield(L, -2, "height_m");
+    lua_pushnumber(L, sp.speed_ms); lua_setfield(L, -2, "speed_ms");
+    lua_pushnumber(L, sp.health); lua_setfield(L, -2, "health");
+    lua_pushboolean(L, sp.has_wings); lua_setfield(L, -2, "has_wings");
+    lua_pushnumber(L, sp.horn_size); lua_setfield(L, -2, "horn_size");
+    lua_pushboolean(L, sp.fantastical); lua_setfield(L, -2, "fantastical");
+    push_rgb_tbl(L, sp.primary_rgb); lua_setfield(L, -2, "primary_rgb");
+    push_rgb_tbl(L, sp.accent_rgb); lua_setfield(L, -2, "accent_rgb");
+    return 1;
+}
+static int l_gen_flora_mesh(lua_State *L) {
+    uint64_t seed = (uint64_t)luaL_optnumber(L, 1, 77);
+    const char *st = luaL_optstring(L, 2, "broadleaf");
+    eng_flora_style_t fs = (strcmp(st, "conifer") == 0) ? ENG_FLORA_CONIFER : (strcmp(st, "palm") == 0) ? ENG_FLORA_PALM
+                         : (strcmp(st, "cactus") == 0) ? ENG_FLORA_CACTUS : (strcmp(st, "fungus") == 0) ? ENG_FLORA_FUNGUS
+                         : (strcmp(st, "crystal") == 0) ? ENG_FLORA_CRYSTAL : ENG_FLORA_BROADLEAF;
+    eng_vec3_t col = opt_tbl_v3(L, 5, eng_v3(0.20f, 0.56f, 0.22f));
+    eng_mesh_data_t md;
+    eng_procgen_flora_mesh(seed, fs, opt_f(L, 3, 3.2f), opt_f(L, 4, 0.22f), col, &md);
+    uint32_t mid = eng_asset_upload_mesh(get_rt(L)->assets, "gen_flora", &md);
+    eng_mesh_data_free(&md);
+    lua_pushinteger(L, (lua_Integer)mid);
+    return 1;
+}
+static int l_gen_history(lua_State *L) {
+    eng_runtime_t *rt = get_rt(L);
+    uint64_t seed = opt_seed_tbl(L, 1, 2026ull);
+    eng_gen_planet_t *pl = NULL;
+    int years = 400, pols = 6;
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "planet"); pl = get_planet_arg(L, rt, lua_gettop(L)); lua_pop(L, 1);
+        lua_getfield(L, 1, "years"); if (lua_isnumber(L, -1)) years = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 1, "polities"); if (lua_isnumber(L, -1)) pols = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+    }
+    eng_gen_history_t *h = (eng_gen_history_t *)calloc(1, sizeof(eng_gen_history_t));
+    if (!h) return 0;
+    eng_gen_history_simulate(seed, pl, years, pols, h);
+
+    lua_newtable(L);
+    lua_pushinteger(L, h->years_simulated); lua_setfield(L, -2, "years");
+    lua_newtable(L);
+    for (int i = 0; i < h->polity_count; i++) {
+        const eng_hist_polity_t *po = &h->polities[i];
+        lua_newtable(L);
+        lua_pushstring(L, po->name); lua_setfield(L, -2, "name");
+        lua_pushstring(L, po->gov_type); lua_setfield(L, -2, "gov_type");
+        lua_pushstring(L, po->ruler.name); lua_setfield(L, -2, "ruler_name");
+        lua_pushstring(L, po->ruler.title); lua_setfield(L, -2, "ruler_title");
+        lua_pushinteger(L, po->treasury); lua_setfield(L, -2, "treasury");
+        lua_pushinteger(L, po->army); lua_setfield(L, -2, "army");
+        lua_pushinteger(L, po->tech_era); lua_setfield(L, -2, "tech_era");
+        lua_pushinteger(L, po->capital_settlement + 1); lua_setfield(L, -2, "capital");
+        push_rgb_tbl(L, po->banner_primary); lua_setfield(L, -2, "banner_primary");
+        push_rgb_tbl(L, po->banner_accent); lua_setfield(L, -2, "banner_accent");
+        lua_pushinteger(L, po->heraldry_charge); lua_setfield(L, -2, "charge");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "polities");
+    lua_newtable(L);
+    for (int i = 0; i < h->settlement_count; i++) {
+        const eng_hist_settlement_t *st = &h->settlements[i];
+        lua_newtable(L);
+        lua_pushnumber(L, (double)lua_seed53(st->seed)); lua_setfield(L, -2, "seed");
+        lua_pushstring(L, st->name); lua_setfield(L, -2, "name");
+        lua_pushinteger(L, st->polity_id + 1); lua_setfield(L, -2, "polity_id");
+        lua_pushnumber(L, st->lat_deg); lua_setfield(L, -2, "lat");
+        lua_pushnumber(L, st->lon_deg); lua_setfield(L, -2, "lon");
+        lua_pushinteger(L, st->population); lua_setfield(L, -2, "population");
+        lua_pushinteger(L, st->tier); lua_setfield(L, -2, "tier");
+        lua_pushboolean(L, st->ruined); lua_setfield(L, -2, "ruined");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "settlements");
+    lua_newtable(L);
+    for (int i = 0; i < h->religion_count; i++) {
+        lua_newtable(L);
+        lua_pushstring(L, h->religions[i].name); lua_setfield(L, -2, "name");
+        lua_pushstring(L, h->religions[i].tenet); lua_setfield(L, -2, "tenet");
+        lua_pushstring(L, h->religions[i].myth_origin); lua_setfield(L, -2, "myth");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "religions");
+    lua_newtable(L);
+    for (int i = 0; i < h->event_count; i++) {
+        lua_newtable(L);
+        lua_pushinteger(L, h->events[i].year); lua_setfield(L, -2, "year");
+        lua_pushstring(L, h->events[i].summary); lua_setfield(L, -2, "summary");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "events");
+    lua_newtable(L);
+    for (int i = 0; i < h->quest_count; i++) {
+        lua_newtable(L);
+        lua_pushstring(L, h->quests[i].title); lua_setfield(L, -2, "title");
+        lua_pushstring(L, h->quests[i].kind); lua_setfield(L, -2, "kind");
+        lua_pushinteger(L, h->quests[i].reward_gold); lua_setfield(L, -2, "reward_gold");
+        lua_pushstring(L, h->quests[i].summary); lua_setfield(L, -2, "summary");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "quests");
+    free(h);
+    return 1;
+}
+static int l_gen_building_plan(lua_State *L) {
+    const char *kind = lua_type(L, 1) == LUA_TSTRING ? lua_tostring(L, 1) : "tavern";
+    uint64_t seed = opt_seed_tbl(L, lua_type(L, 1) == LUA_TSTRING ? 2 : 1, 42ull);
+    eng_gen_building_t b;
+    eng_gen_building_plan(seed, kind, &b);
+    push_building_tbl(L, &b);
+    return 1;
+}
+static int l_gen_settlement_plan(lua_State *L) {
+    const char *kind = lua_type(L, 1) == LUA_TSTRING ? lua_tostring(L, 1) : "village";
+    uint64_t seed = opt_seed_tbl(L, lua_type(L, 1) == LUA_TSTRING ? 2 : 1, 42ull);
+    eng_gen_settlement_t st;
+    eng_gen_settlement_plan(seed, kind, &st);
+    lua_newtable(L);
+    lua_pushstring(L, st.kind); lua_setfield(L, -2, "kind");
+    lua_pushnumber(L, st.radius_m); lua_setfield(L, -2, "radius_m");
+    lua_pushboolean(L, st.has_walls); lua_setfield(L, -2, "has_walls");
+    lua_pushnumber(L, st.wall_height_m); lua_setfield(L, -2, "wall_height_m");
+    lua_newtable(L);
+    for (int i = 0; i < st.lot_count; i++) {
+        lua_newtable(L);
+        lua_pushnumber(L, st.lots[i].x); lua_setfield(L, -2, "x");
+        lua_pushnumber(L, st.lots[i].z); lua_setfield(L, -2, "z");
+        lua_pushnumber(L, st.lots[i].yaw_deg); lua_setfield(L, -2, "yaw_deg");
+        lua_pushstring(L, st.lots[i].building_kind); lua_setfield(L, -2, "kind");
+        lua_pushnumber(L, (double)lua_seed53(st.lots[i].seed)); lua_setfield(L, -2, "seed");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "lots");
+    return 1;
+}
+static int l_gen_vehicle_plan(lua_State *L) {
+    const char *kind = lua_type(L, 1) == LUA_TSTRING ? lua_tostring(L, 1) : "spaceship";
+    uint64_t seed = opt_seed_tbl(L, lua_type(L, 1) == LUA_TSTRING ? 2 : 1, 99ull);
+    eng_gen_vehicle_t v;
+    eng_gen_vehicle_plan(seed, kind, &v);
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(v.seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, v.kind); lua_setfield(L, -2, "kind");
+    lua_pushstring(L, v.role); lua_setfield(L, -2, "role");
+    lua_pushnumber(L, v.length); lua_setfield(L, -2, "length");
+    lua_pushnumber(L, v.width); lua_setfield(L, -2, "width");
+    lua_pushnumber(L, v.height); lua_setfield(L, -2, "height");
+    lua_pushnumber(L, v.mass_kg); lua_setfield(L, -2, "mass_kg");
+    lua_pushnumber(L, v.density_kgm3); lua_setfield(L, -2, "density");
+    lua_pushnumber(L, v.max_speed_ms); lua_setfield(L, -2, "max_speed");
+    lua_pushboolean(L, v.has_wings); lua_setfield(L, -2, "has_wings");
+    lua_pushboolean(L, v.has_wheels); lua_setfield(L, -2, "has_wheels");
+    lua_pushboolean(L, v.has_sails); lua_setfield(L, -2, "has_sails");
+    lua_pushboolean(L, v.space_capable); lua_setfield(L, -2, "space_capable");
+    lua_pushboolean(L, v.submersible); lua_setfield(L, -2, "submersible");
+    lua_pushboolean(L, v.walkable_interior); lua_setfield(L, -2, "walkable_interior");
+    push_rgb_tbl(L, v.primary_rgb); lua_setfield(L, -2, "primary_rgb");
+    push_rgb_tbl(L, v.accent_rgb); lua_setfield(L, -2, "accent_rgb");
+    push_building_tbl(L, &v.interior); lua_setfield(L, -2, "interior");
+    return 1;
+}
+static int l_gen_weapon(lua_State *L) {
+    eng_runtime_t *rt = get_rt(L);
+    const char *kind = (lua_type(L, 1) == LUA_TSTRING) ? lua_tostring(L, 1) : NULL;
+    int opt_idx = kind ? 2 : 1;
+    uint64_t seed = opt_seed_tbl(L, opt_idx, 42ull);
+    int genre = -1;
+    const char *mat = NULL;
+    float ench = 0.20f;
+    bool build_mesh = true;
+    if (lua_istable(L, opt_idx)) {
+        lua_getfield(L, opt_idx, "genre"); if (lua_isstring(L, -1)) genre = parse_genre_str(lua_tostring(L, -1)); lua_pop(L, 1);
+        lua_getfield(L, opt_idx, "material"); if (lua_isstring(L, -1)) mat = lua_tostring(L, -1); lua_pop(L, 1);
+        lua_getfield(L, opt_idx, "enchant");
+        if (lua_isboolean(L, -1)) ench = lua_toboolean(L, -1) ? 1.0f : 0.0f;
+        else if (lua_isnumber(L, -1)) ench = (float)lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, opt_idx, "mesh"); if (!lua_isnil(L, -1)) build_mesh = lua_toboolean(L, -1) != 0; lua_pop(L, 1);
+    }
+    eng_gen_weapon_t w;
+    eng_gen_weapon(seed, kind, genre, mat, ench, &w);
+    push_weapon_tbl(L, rt, &w, build_mesh);
+    return 1;
+}
+static int l_gen_armor(lua_State *L) {
+    const char *kind = (lua_type(L, 1) == LUA_TSTRING) ? lua_tostring(L, 1) : NULL;
+    int opt_idx = kind ? 2 : 1;
+    uint64_t seed = opt_seed_tbl(L, opt_idx, 19ull);
+    int genre = -1;
+    const char *mat = NULL;
+    if (lua_istable(L, opt_idx)) {
+        lua_getfield(L, opt_idx, "genre"); if (lua_isstring(L, -1)) genre = parse_genre_str(lua_tostring(L, -1)); lua_pop(L, 1);
+        lua_getfield(L, opt_idx, "material"); if (lua_isstring(L, -1)) mat = lua_tostring(L, -1); lua_pop(L, 1);
+    }
+    eng_gen_armor_t a;
+    eng_gen_armor(seed, kind, genre, mat, &a);
+    push_armor_tbl(L, &a);
+    return 1;
+}
+static int l_gen_utility(lua_State *L) {
+    const char *kind = (lua_type(L, 1) == LUA_TSTRING) ? lua_tostring(L, 1) : NULL;
+    int opt_idx = kind ? 2 : 1;
+    uint64_t seed = opt_seed_tbl(L, opt_idx, 55ull);
+    int genre = -1;
+    if (lua_istable(L, opt_idx)) {
+        lua_getfield(L, opt_idx, "genre"); if (lua_isstring(L, -1)) genre = parse_genre_str(lua_tostring(L, -1)); lua_pop(L, 1);
+    }
+    eng_gen_utility_t u;
+    eng_gen_utility(seed, kind, genre, &u);
+    push_utility_tbl(L, &u);
+    return 1;
+}
+static int l_gen_magic_system(lua_State *L) {
+    float flux = -1.0f;
+    if (lua_istable(L, 1)) { lua_getfield(L, 1, "arcane_flux"); if (lua_isnumber(L, -1)) flux = (float)lua_tonumber(L, -1); lua_pop(L, 1); }
+    else if (lua_isnumber(L, 2)) flux = (float)lua_tonumber(L, 2);
+    eng_gen_magic_sys_t ms;
+    eng_gen_magic_system(opt_seed_tbl(L, 1, 108ull), flux, &ms);
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(ms.seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, ms.name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, ms.resource); lua_setfield(L, -2, "resource");
+    lua_pushstring(L, ms.dominant_essence); lua_setfield(L, -2, "dominant_essence");
+    lua_pushnumber(L, ms.arcane_flux); lua_setfield(L, -2, "arcane_flux");
+    lua_pushnumber(L, ms.overload_risk); lua_setfield(L, -2, "overload_risk");
+    return 1;
+}
+static int l_gen_spell(lua_State *L) {
+    uint64_t seed = opt_seed_tbl(L, 1, 108ull);
+    const char *del = NULL, *ess = NULL;
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "delivery"); if (lua_isstring(L, -1)) del = lua_tostring(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 1, "essence"); if (lua_isstring(L, -1)) ess = lua_tostring(L, -1); lua_pop(L, 1);
+        if (!ess) { lua_getfield(L, 1, "element"); if (lua_isstring(L, -1)) ess = lua_tostring(L, -1); lua_pop(L, 1); }
+    }
+    eng_gen_spell_t sp;
+    eng_gen_spell(seed, NULL, del, ess, &sp);
+    lua_newtable(L);
+    lua_pushnumber(L, (double)lua_seed53(sp.seed)); lua_setfield(L, -2, "seed");
+    lua_pushstring(L, sp.name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, sp.delivery); lua_setfield(L, -2, "delivery");
+    lua_pushstring(L, sp.essence); lua_setfield(L, -2, "essence");
+    lua_pushnumber(L, sp.power); lua_setfield(L, -2, "power");
+    lua_pushnumber(L, sp.radius_m); lua_setfield(L, -2, "radius");
+    lua_pushnumber(L, sp.range_m); lua_setfield(L, -2, "range");
+    lua_pushnumber(L, sp.duration_sec); lua_setfield(L, -2, "duration");
+    lua_pushnumber(L, sp.cost); lua_setfield(L, -2, "cost");
+    lua_pushnumber(L, sp.cooldown_sec); lua_setfield(L, -2, "cooldown");
+    lua_pushnumber(L, sp.overload_risk); lua_setfield(L, -2, "overload_risk");
+    lua_pushnumber(L, sp.synth_freq_hz); lua_setfield(L, -2, "synth_freq_hz");
+    push_rgb_tbl(L, sp.color_rgb); lua_setfield(L, -2, "color");
+    lua_newtable(L);
+    for (int i = 0; i < sp.mod_count; i++) { lua_pushstring(L, sp.mods[i]); lua_rawseti(L, -2, i + 1); }
+    lua_setfield(L, -2, "mods");
+    return 1;
+}
+static int l_gen_craft_weapon(lua_State *L) {
+    eng_gen_weapon_t w;
+    eng_gen_craft_weapon((uint64_t)luaL_optnumber(L, 5, 42), luaL_checkstring(L, 1), luaL_checkstring(L, 2),
+                         luaL_optstring(L, 3, "wood"), (int)luaL_optinteger(L, 4, 1), &w);
+    push_weapon_tbl(L, get_rt(L), &w, true);
+    return 1;
+}
+static int l_gen_salvage_weapon(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TTABLE);
+    eng_gen_weapon_t w;
+    memset(&w, 0, sizeof(w));
+    w.seed = opt_seed_tbl(L, 1, 42ull);
+    lua_getfield(L, 1, "material"); snprintf(w.material, sizeof(w.material), "%s", lua_isstring(L, -1) ? lua_tostring(L, -1) : "iron"); lua_pop(L, 1);
+    lua_getfield(L, 1, "enchant_element"); snprintf(w.enchant_element, sizeof(w.enchant_element), "%s", lua_isstring(L, -1) ? lua_tostring(L, -1) : "none"); lua_pop(L, 1);
+    lua_getfield(L, 1, "mass_kg"); w.mass_kg = lua_isnumber(L, -1) ? (float)lua_tonumber(L, -1) : 2.0f; lua_pop(L, 1);
+    lua_getfield(L, 1, "is_ranged"); w.is_ranged = lua_toboolean(L, -1) != 0; lua_pop(L, 1);
+    lua_getfield(L, 1, "is_energy"); w.is_energy = lua_toboolean(L, -1) != 0; lua_pop(L, 1);
+    eng_gen_salvage_t sv;
+    eng_gen_salvage_weapon((uint64_t)luaL_optnumber(L, 3, 7), &w, opt_f(L, 2, 1.0f), &sv);
+    lua_newtable(L);
+    for (int i = 0; i < sv.part_count; i++) {
+        lua_newtable(L);
+        lua_pushstring(L, sv.part_names[i]); lua_setfield(L, -2, "part");
+        lua_pushinteger(L, sv.part_qty[i]); lua_setfield(L, -2, "qty");
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 1;
+}
+static int l_gen_economy_price(lua_State *L) {
+    lua_pushnumber(L, eng_gen_economy_price(chk_f(L, 1), opt_f(L, 2, 1.0f), opt_f(L, 3, 0.0f), opt_f(L, 4, 0.0f)));
+    return 1;
+}
+static int l_gen_loot_roll(lua_State *L) {
+    eng_gen_loot_t lt;
+    eng_gen_loot_roll((uint64_t)luaL_optnumber(L, 4, 42), luaL_optstring(L, 1, "chest"),
+                      (int)luaL_optinteger(L, 2, 2), parse_genre_str(luaL_optstring(L, 3, "")), &lt);
+    lua_newtable(L);
+    lua_pushinteger(L, lt.gold); lua_setfield(L, -2, "gold");
+    lua_newtable(L);
+    for (int i = 0; i < lt.weapon_count; i++) { push_weapon_tbl(L, get_rt(L), &lt.weapons[i], false); lua_rawseti(L, -2, i + 1); }
+    lua_setfield(L, -2, "weapons");
+    lua_newtable(L);
+    for (int i = 0; i < lt.armor_count; i++) { push_armor_tbl(L, &lt.armors[i]); lua_rawseti(L, -2, i + 1); }
+    lua_setfield(L, -2, "armors");
+    lua_newtable(L);
+    for (int i = 0; i < lt.utility_count; i++) { push_utility_tbl(L, &lt.utilities[i]); lua_rawseti(L, -2, i + 1); }
+    lua_setfield(L, -2, "utilities");
+    return 1;
+}
+
 /* Master single-source C API registration table (drives BOTH runtime bindings AND lua/eng_api.lua!) */
 static const lua_fn_desc_t k_api_table[] = {
     {"log",       "info",             l_log_info,              "(msg: string)", "Log informational message (deduplicated)"},
@@ -2673,7 +3468,7 @@ static const lua_fn_desc_t k_api_table[] = {
     {"procgen",   "tree",             l_proc_tree,             "(seed?: integer, depth?: integer, height?: number, radius?: number): integer", "Generate 3D L-system tree mesh"},
     {"procgen",   "scatter_poisson",  l_proc_scatter,          "(seed: integer, w: number, h: number, min_dist: number, max_pts?: integer): table", "Overlap-free 2D Poisson-disk scatter"},
     {"procgen",   "scatter_sphere",   l_proc_scatter_sphere,   "(seed: integer, radius: number, min_chord: number, max_pts?: integer): table", "Overlap-free 3D spherical Poisson-disk scatter"},
-    {"procgen",   "animal",           l_proc_animal,           "(ent: number, seed?: integer, archetype?: string): table", "Generate articulated DNA animal with auto-IK gait"},
+    {"procgen",   "animal",           l_proc_animal,           "(ent: number, seed?: integer, archetype?: string, traits?: table): table", "Generate articulated DNA animal with auto-IK gait and optional fantasy traits"},
     {"procgen",   "person",           l_proc_person,           "(ent: number, seed?: integer): table", "Generate modular rigged humanoid NPC"},
     {"terrain",   "create",           l_terrain_create,        "(grid_w?: integer, grid_d?: integer, cell_size?: number, seed?: integer, max_h?: number, freq?: number): integer, integer", "Generate heightmap terrain and skirted GPU mesh"},
     {"terrain",   "height",           l_terrain_height,        "(terrain_id: integer, world_x: number, world_z: number): number", "Sample bilinear terrain world height"},
@@ -2739,7 +3534,35 @@ static const lua_fn_desc_t k_api_table[] = {
     {"sim",       "can_see",          l_sim_can_see,           "(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, light?: number, fog?: number, pocket?: string|integer): number", "Check physical visibility occluded by solids, smoke, darkness & fog"},
     {"sim",       "step",             l_sim_step,              "(dt: number, pocket?: string|integer)", "Advance chemistry, thermodynamics, electricity, flora & homeostasis"},
     {"sim",       "build_mesh",       l_sim_build_mesh,        "(include_liquids?: boolean, pocket?: string|integer): integer", "Export cellular simulation grid to greedy-meshed voxel GPU mesh"},
-    {"sim",       "active_fires",     l_sim_active_fires,      "(pocket?: string|integer): integer, number, number, number", "Return burning cell count and average world flame position"}
+    {"sim",       "active_fires",     l_sim_active_fires,      "(pocket?: string|integer): integer, number, number, number", "Return burning cell count and average world flame position"},
+    {"gen",       "seed_derive",      l_gen_seed_derive,       "(parent_seed: integer, domain: string|integer, index?: integer): integer", "Derive order-independent child seed in hierarchical seed DAG"},
+    {"gen",       "seed_coord",       l_gen_seed_coord,        "(parent_seed: integer, domain: string|integer, x: integer, y: integer, z?: integer): integer", "Derive O(1) coordinate-hashed seed for lazy chunk or sector generation"},
+    {"gen",       "name",             l_gen_name,              "(seed_or_opts?: integer|table, kind?: string, lang_seed?: integer): string", "Generate phonotactic conlang name (person|place|polity|religion|species|artifact)"},
+    {"gen",       "omniverse",        l_gen_omniverse,         "(seed_or_opts?: integer|table): table", "Generate omniverse containing multiverse seeds and cross-reality rifts"},
+    {"gen",       "multiverse",       l_gen_multiverse,        "(seed_or_opts?: integer|table): table", "Generate branching multiverse timeline tree of universe seeds"},
+    {"gen",       "universe",         l_gen_universe,          "(seed_or_opts?: integer|table, arcane_flux?: number): table", "Generate universe physical constants and arcane_flux"},
+    {"gen",       "galaxy",           l_gen_galaxy,            "(seed_or_opts?: integer|table): table", "Generate galaxy morphology (spiral|barred_spiral|elliptical|ring|irregular)"},
+    {"gen",       "galaxy_sector",    l_gen_galaxy_sector,     "(galaxy_or_seed: table|integer, sx: integer, sy: integer, sz?: integer): table", "Lazily evaluate 3D galaxy sector density, nebula intensity, and star catalog"},
+    {"gen",       "star_system",      l_gen_star_system,       "(seed_or_opts?: integer|table): table", "Generate single/binary star system with habitable zone, belts, planets, and moons"},
+    {"gen",       "planet",           l_gen_planet,            "(seed_or_opts?: integer|table): table", "Create 4-tier procedural planet (fast|climatic|hydrological|geological)"},
+    {"gen",       "planet_sample",    l_gen_planet_sample,     "(planet: table|integer, lat_deg: number, lon_deg: number): table|nil", "Sample planetary elevation, temperature, rainfall, wind, rivers, biome, rock & ores"},
+    {"gen",       "planet_climate",   l_gen_planet_climate,    "(planet: table|integer, lat_deg: number, day_of_year?: number, hour?: number): table", "Sample diurnal/seasonal temperature, sun elevation, tide offset, wind & rain"},
+    {"gen",       "planet_chunk",     l_gen_planet_chunk,      "(planet: table|integer, cx: integer, cz: integer, chunk_size?: number, grid_res?: integer): table|nil", "Lazily build seamless shared-edge terrain chunk mesh and center biome sample"},
+    {"gen",       "species",          l_gen_species,           "(seed_or_opts?: integer|table, is_flora?: boolean, fantasy?: number): table", "Generate biologically grounded or fantastical flora/fauna species profile"},
+    {"gen",       "flora_mesh",       l_gen_flora_mesh,        "(seed?: integer, style?: string, height?: number, radius?: number, color?: table): integer", "Build procedural 3D flora mesh (broadleaf|conifer|palm|cactus|fungus|crystal)"},
+    {"gen",       "history",          l_gen_history,           "(seed_or_opts?: integer|table): table", "Simulate multi-century civilization history, rulers, dynasties, religions & quests"},
+    {"gen",       "building_plan",    l_gen_building_plan,     "(kind?: string, seed_or_opts?: integer|table): table", "Generate BFS-verified multi-story walkable building floorplan, props & lights"},
+    {"gen",       "settlement_plan",  l_gen_settlement_plan,   "(kind?: string, seed_or_opts?: integer|table): table", "Generate settlement layout (camp|village|walled_town|castle_town|city|spaceport)"},
+    {"gen",       "vehicle_plan",     l_gen_vehicle_plan,      "(kind?: string, seed_or_opts?: integer|table): table", "Generate vehicle specs and walkable cabin plan (cart..spaceship)"},
+    {"gen",       "weapon",           l_gen_weapon,            "(kind_or_opts?: string|table, opts?: table): table", "Generate 4-genre weapon (fantasy|makeshift|contemporary|sci_fi) with composite 3D mesh"},
+    {"gen",       "armor",            l_gen_armor,             "(kind_or_opts?: string|table, opts?: table): table", "Generate layered armor or EVA/powered exosuit with 8-channel resistance profile"},
+    {"gen",       "utility",          l_gen_utility,           "(kind_or_opts?: string|table, opts?: table): table", "Generate utility tool, gadget, consumable, or trap across 4 genres"},
+    {"gen",       "magic_system",     l_gen_magic_system,      "(seed_or_opts?: integer|table, arcane_flux?: number): table", "Generate procedural magic tradition, resource cost, dominant essence & overload risk"},
+    {"gen",       "spell",            l_gen_spell,             "(seed_or_opts?: integer|table): table", "Generate combinatorial spell (delivery x essence x modifiers) with audio/VFX profile"},
+    {"gen",       "craft_weapon",     l_gen_craft_weapon,      "(kind: string, primary_mat: string, binding_mat?: string, skill?: integer, seed?: integer): table", "Craft weapon from physical material properties (hardness, toughness, conductivity, magic)"},
+    {"gen",       "salvage_weapon",   l_gen_salvage_weapon,    "(weapon: table, skill?: number, seed?: integer): table", "Disassemble weapon into raw materials and salvage components"},
+    {"gen",       "economy_price",    l_gen_economy_price,     "(base_value: number, scarcity?: number, war_factor?: number, distance_factor?: number): number", "Compute dynamic scarcity/war/distance merchant price"},
+    {"gen",       "loot_roll",        l_gen_loot_roll,         "(context?: string, tier?: integer, genre?: string, seed?: integer): table", "Roll context-aware gold, weapons, armor & utilities loot drop"}
 };
 
 /* Strict __index metatable suggesting closest valid function via Levenshtein distance! */
@@ -2775,7 +3598,7 @@ static int strict_root_index(lua_State *L) {
     static const char *const mods[] = {
         "log", "math", "input", "xr", "scene", "camera", "render", "asset",
         "portal", "physics", "procgen", "terrain", "particles", "anim",
-        "audio", "ai", "net", "save", "i18n", "mod", "capture", "sim",
+        "audio", "ai", "net", "save", "i18n", "mod", "capture", "sim", "gen",
         "async", "bt", "space", "procgen_ext", "ui", "fx", "fun", "mp", "sim_ext", "test"
     };
     const char *sug = eng_str_suggest(key, mods, sizeof(mods) / sizeof(mods[0]), 4);
@@ -2846,9 +3669,22 @@ static bool load_eng_lua_module(eng_runtime_t *rt, const char *vpath, const char
     if (attach_name) {
         lua_getglobal(rt->L, "eng");
         lua_pushstring(rt->L, attach_name);
-        lua_pushvalue(rt->L, -3);
-        lua_rawset(rt->L, -3);
-        lua_pop(rt->L, 1);
+        lua_rawget(rt->L, -2);
+        if (lua_istable(rt->L, -1) && lua_istable(rt->L, -3)) {
+            lua_pushnil(rt->L);
+            while (lua_next(rt->L, -4) != 0) {
+                lua_pushvalue(rt->L, -2);
+                lua_insert(rt->L, -2);
+                lua_rawset(rt->L, -4);
+            }
+            lua_pop(rt->L, 2);
+        } else {
+            lua_pop(rt->L, 1);
+            lua_pushstring(rt->L, attach_name);
+            lua_pushvalue(rt->L, -3);
+            lua_rawset(rt->L, -3);
+            lua_pop(rt->L, 1);
+        }
     }
     lua_pop(rt->L, 1);
     return true;
@@ -3062,6 +3898,7 @@ eng_runtime_t *eng_runtime_create(const eng_runtime_cfg_t *cfg) {
     load_eng_lua_module(rt, "lua/eng/fun.lua", "fun");
     load_eng_lua_module(rt, "lua/eng/mp.lua", "mp");
     load_eng_lua_module(rt, "lua/eng/sim.lua", "sim_ext");
+    load_eng_lua_module(rt, "lua/eng/gen.lua", "gen");
     load_eng_lua_module(rt, "lua/eng/test.lua", "test");
 
     /* Lock root `eng` table with strict Levenshtein __index metatable */
@@ -3085,6 +3922,7 @@ void eng_runtime_destroy(eng_runtime_t *rt) {
     }
     flush_lua_cov(rt);
     if (rt->L) lua_close(rt->L);
+    for (size_t i = 0; i < 8u; i++) eng_gen_planet_destroy(rt->gen_planets[i]);
     for (size_t i = 0; i < ENG_MAX_RT_POCKETS; i++) eng_sim_destroy(rt->sims[i]);
     for (size_t i = 0; i < rt->terrain_count; i++) eng_terrain_free(&rt->terrains[i]);
     for (size_t i = 0; i < rt->emitter_count; i++) eng_emitter_destroy(rt->emitters[i]);

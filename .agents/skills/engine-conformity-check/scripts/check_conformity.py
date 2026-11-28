@@ -396,6 +396,9 @@ def audit_game(root, gdir, opt_keys, recipes, actions):
         or "create_steerable_vehicle" in code
         or "spawn_dungeon_entity" in code
         or "cut_wall_with_door" in code
+        or "spawn_building" in code
+        or "spawn_settlement" in code
+        or "spawn_vehicle" in code
     )
     has_slide_or_char = ("eng.physics.slide_move" in code) or ("eng.physics.move_character" in code)
     if "eng.physics.slide_move" in code and not has_static:
