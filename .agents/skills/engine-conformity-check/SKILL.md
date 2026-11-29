@@ -30,7 +30,7 @@ When run inside the engine repository, the script inspects `src/eng_lua.c` and `
 
 ### A. API Contract & Silent No-Ops (`ERROR`)
 - **`unknown-option-key`**: Option tables passed to `eng.render.set_retro`, `eng.scene.set_mesh`, `eng.render.add_light`, `eng.physics.add_body`, `eng.particles.create`, or `game.json` `"retro"` MUST only use keys parsed by `src/eng_lua.c` (e.g. `vertex_snap`, never `ps1_snap` or `snap_res`).
-- **`invalid-enum-value`**: String enums passed to `eng.physics.add_body` (`shape`, `motion`), `eng.procgen.texture`, `eng.procgen.animal`, `eng.audio.synth`, `eng.xr.set_mode`, and `eng.render.set_pipeline` MUST match values implemented in C (no silent fallbacks).
+- **`invalid-enum-value`**: String enums passed to `eng.physics.add_body` (`shape`, `motion`), `eng.procgen.texture`, `eng.procgen.animal`, `eng.gen.human`/`spawn_human` (`style`), `eng.audio.synth`, `eng.xr.set_mode`, and `eng.render.set_pipeline` MUST match values implemented in C (no silent fallbacks).
 - **`unbound-input-action`**: Every literal action passed to `eng.input.down/pressed/axis2d` MUST be bound in `src/eng_lua.c` (otherwise headless `eng.input.inject` passes while real players have no key).
 - **`nondeterministic-rng`**: Replace `math.random`, `math.randomseed`, `os.time`, and `os.clock` with `eng.math.rand`/`eng.math.range` and explicit integer seeds.
 - **`lua52-incompatible`**: Keep scripts in strict Lua 5.1 + `bit.*` (no `table.unpack`, `bit32`, `goto`, or `//`) so Desktop LuaJIT 2.1 and Web PUC-Rio Lua 5.1.5 behave identically.
@@ -62,6 +62,6 @@ Before patching many games for the same finding, check whether the real gap is i
 
 1. `python3 .agents/skills/engine-conformity-check/scripts/check_conformity.py --strict` -> **0 errors, 0 warnings**
 2. `OPENSPEC_TELEMETRY=0 openspec validate --specs --strict` -> all specs pass
-3. Native build + `python3 tests/run_all_games.py ./build-rel/engine --expect-count 101` -> **100% pass** (`--doctor` + `playtest.lua`)
+3. Native build + `python3 tests/run_all_games.py ./build-rel/engine --expect-count 105` -> **100% pass** (`--doctor` + `playtest.lua`)
 4. Coverage build + `ctest` + `python3 tests/check_coverage.py build-cov` -> **>= 95.0% C & Lua line coverage**
 5. If C/Lua stdlib or web shell changed: Emscripten build + `python3 tests/check_web_bundle.py dist`

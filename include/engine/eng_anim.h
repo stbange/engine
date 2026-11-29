@@ -75,6 +75,17 @@ typedef struct {
     float stride_length;
     float step_height;
     float cycle_hz;
+    /* Optional upper-body procedural animation bones (0 = unused) */
+    uint8_t chest_bone;
+    uint8_t head_bone;
+    uint8_t jaw_bone;
+    uint8_t arm_l_bone;
+    uint8_t forearm_l_bone;
+    uint8_t arm_r_bone;
+    uint8_t forearm_r_bone;
+    float head_yaw_rad;
+    float head_pitch_rad;
+    float talk_amount;
 } eng_gait_cfg_t;
 
 void eng_skeleton_init(eng_skeleton_t *skel);

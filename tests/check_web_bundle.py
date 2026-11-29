@@ -18,6 +18,7 @@ SMOKE_SLUGS = [
     "102_portal_arena_mp",
     "103_living_wilds",
     "104_genesis_chronicles",
+    "105_human_atelier",
 ]
 
 FATAL_MARKERS = (

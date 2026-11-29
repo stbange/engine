@@ -386,4 +386,47 @@ void eng_anim_step_gait(const eng_skeleton_t *skel, const eng_gait_cfg_t *gait,
         eng_anim_ik_two_bone(skel, pose, gait->hip_bone[l], gait->knee_bone[l], gait->ankle_bone[l],
                              target, gait->pole_dir[l]);
     }
+
+    /* Optional humanoid upper-body locomotion: counter-phase arm swing, breathing, head look & talk */
+    const float r2d = 180.0f / ENG_PI;
+    float swing = sinf(base_phase * 2.0f * ENG_PI) * 0.48f * spd;
+    float breath = sinf(phase_time * 2.1f) * 0.022f;
+    if (gait->chest_bone > 0 && gait->chest_bone < skel->bone_count) {
+        pose->local_rot[gait->chest_bone] = eng_quat_mul(
+            skel->bones[gait->chest_bone].rest_rot,
+            eng_quat_from_euler_deg(eng_v3(breath * r2d, -swing * 0.22f * r2d, 0.0f)));
+    }
+    if (gait->arm_l_bone > 0 && gait->arm_l_bone < skel->bone_count) {
+        pose->local_rot[gait->arm_l_bone] = eng_quat_mul(
+            skel->bones[gait->arm_l_bone].rest_rot,
+            eng_quat_from_euler_deg(eng_v3(-swing * r2d, 0.0f, 2.3f)));
+    }
+    if (gait->forearm_l_bone > 0 && gait->forearm_l_bone < skel->bone_count) {
+        float bend = 0.14f + fmaxf(0.0f, -swing) * 0.55f;
+        pose->local_rot[gait->forearm_l_bone] = eng_quat_mul(
+            skel->bones[gait->forearm_l_bone].rest_rot,
+            eng_quat_from_euler_deg(eng_v3(bend * r2d, 0.0f, 0.0f)));
+    }
+    if (gait->arm_r_bone > 0 && gait->arm_r_bone < skel->bone_count) {
+        pose->local_rot[gait->arm_r_bone] = eng_quat_mul(
+            skel->bones[gait->arm_r_bone].rest_rot,
+            eng_quat_from_euler_deg(eng_v3(swing * r2d, 0.0f, -2.3f)));
+    }
+    if (gait->forearm_r_bone > 0 && gait->forearm_r_bone < skel->bone_count) {
+        float bend = 0.14f + fmaxf(0.0f, swing) * 0.55f;
+        pose->local_rot[gait->forearm_r_bone] = eng_quat_mul(
+            skel->bones[gait->forearm_r_bone].rest_rot,
+            eng_quat_from_euler_deg(eng_v3(bend * r2d, 0.0f, 0.0f)));
+    }
+    if (gait->head_bone > 0 && gait->head_bone < skel->bone_count) {
+        pose->local_rot[gait->head_bone] = eng_quat_mul(
+            skel->bones[gait->head_bone].rest_rot,
+            eng_quat_from_euler_deg(eng_v3(gait->head_pitch_rad * r2d, gait->head_yaw_rad * r2d, 0.0f)));
+    }
+    if (gait->jaw_bone > 0 && gait->jaw_bone < skel->bone_count) {
+        float talk = (gait->talk_amount > 0.01f) ? (0.5f + 0.5f * sinf(phase_time * 16.0f)) * 0.28f * gait->talk_amount : 0.0f;
+        pose->local_rot[gait->jaw_bone] = eng_quat_mul(
+            skel->bones[gait->jaw_bone].rest_rot,
+            eng_quat_from_euler_deg(eng_v3(-talk * r2d, 0.0f, 0.0f)));
+    }
 }

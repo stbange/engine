@@ -1,0 +1,272 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include "engine/engine.h"
+
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void verify_human_mesh_valid(const eng_human_asset_t *ha) {
+    assert(ha->mesh.vert_count > 40 && ha->mesh.idx_count > 60);
+    assert(ha->skeleton.bone_count == 20u);
+    assert(ha->bone_head < 20 && ha->bone_chest < 20 && ha->bone_hand_l < 20 && ha->bone_hand_r < 20);
+    for (size_t i = 0; i < ha->mesh.vert_count; i++) {
+        const eng_vertex_t *v = &ha->mesh.verts[i];
+        assert(isfinite(v->pos[0]) && isfinite(v->pos[1]) && isfinite(v->pos[2]));
+        assert(isfinite(v->norm[0]) && isfinite(v->norm[1]) && isfinite(v->norm[2]));
+        float ws = v->weights[0] + v->weights[1] + v->weights[2] + v->weights[3];
+        assert(fabsf(ws - 1.0f) < 1e-3f);
+        assert(v->joints[0] < 20 && v->joints[1] < 20);
+    }
+    for (size_t i = 0; i < ha->mesh.idx_count; i++) {
+        assert(ha->mesh.indices[i] < ha->mesh.vert_count);
+    }
+}
+
+/* 1. All 10 Styles, Style Parsers, Atlas & Inverted-Hull Outlines */
+static void test_all_ten_styles(void) {
+    static const char *const k_aliases[] = {
+        "realistic", "caricature", "ps1", "faceted", "lowpoly",
+        "heroic", "comic", "chibi", "noir", "mini", "miniature",
+        "anime", "cel", "mannequin", "puppet", "unknown_fallback", ""
+    };
+    for (size_t i = 0; i < sizeof(k_aliases) / sizeof(k_aliases[0]); i++) {
+        eng_human_style_t s = eng_human_style_from_str(k_aliases[i]);
+        assert(s >= 0 && s < ENG_HUMAN_STYLE_COUNT);
+        assert(eng_human_style_name(s) != NULL);
+    }
+    assert(eng_human_style_name((eng_human_style_t)99) != NULL);
+
+    for (int s = 0; s < ENG_HUMAN_STYLE_COUNT; s++) {
+        eng_human_dna_t dna;
+        eng_human_dna_init(100ull + (uint64_t)s * 13ull, (eng_human_style_t)s, &dna);
+        eng_human_asset_t ha;
+        assert(eng_gen_human(&dna, &ha));
+        verify_human_mesh_valid(&ha);
+
+        /* Verify upper-body + 2-bone IK animation steps cleanly without NaN */
+        eng_anim_pose_t pose;
+        eng_anim_pose_reset(&ha.skeleton, &pose);
+        ha.gait.head_yaw_rad = 0.35f;
+        ha.gait.head_pitch_rad = -0.10f;
+        ha.gait.talk_amount = 0.8f;
+        eng_anim_step_gait(&ha.skeleton, &ha.gait, 0.42f, 1.0f, &pose);
+        eng_anim_compute_skin_matrices(&ha.skeleton, &pose);
+        assert(isfinite(pose.world_mats[ha.bone_hand_r].m[12]));
+
+        /* Verify atlas pixel diversity when atlas is generated */
+        if (ha.albedo_rgba) {
+            assert(ha.pbr_rgba != NULL && ha.tex_size >= 64);
+            int min_r = 255, max_r = 0;
+            size_t npx = (size_t)ha.tex_size * (size_t)ha.tex_size;
+            for (size_t p = 0; p < npx; p += 7u) {
+                int rv = ha.albedo_rgba[p * 4u];
+                if (rv < min_r) min_r = rv;
+                if (rv > max_r) max_r = rv;
+            }
+            assert(max_r - min_r > 20);
+        }
+        eng_human_asset_free(&ha);
+    }
+
+    /* Outline toggle explicitly doubles geometry cleanly */
+    eng_human_dna_t d_no, d_ol;
+    eng_human_dna_init(77ull, ENG_HUMAN_REALISTIC_LOWRES, &d_no);
+    d_no.outline = 0;
+    d_ol = d_no;
+    d_ol.outline = 1;
+    eng_human_asset_t a_no, a_ol;
+    assert(eng_gen_human(&d_no, &a_no) && eng_gen_human(&d_ol, &a_ol));
+    assert(a_ol.mesh.vert_count == a_no.mesh.vert_count * 2u);
+    assert(a_ol.mesh.idx_count == a_no.mesh.idx_count * 2u);
+    eng_human_asset_free(&a_no);
+    eng_human_asset_free(&a_ol);
+
+    /* Null & default-DNA safety */
+    eng_human_asset_t def_ha;
+    assert(eng_gen_human(NULL, &def_ha));
+    verify_human_mesh_valid(&def_ha);
+    eng_human_asset_free(&def_ha);
+    assert(!eng_gen_human(NULL, NULL));
+    eng_human_asset_free(NULL);
+    eng_human_dna_init(0ull, (eng_human_style_t)99, NULL);
+    eng_human_dna_set_sex(NULL, NULL);
+    eng_human_dna_set_build(NULL, NULL);
+}
+
+/* 2. Body Styles (Male/Female/Fit/Fat/Age), Archetypes, 14 Hairstyles, 6 Beards & All Outfits */
+static void test_morphs_hair_beards_outfits_and_polity(void) {
+    static const char *const k_archs[] = { "auto", "balanced", "brute", "lanky", "pompous", "sly", "jolly", "gaunt", "other" };
+    for (size_t i = 0; i < sizeof(k_archs) / sizeof(k_archs[0]); i++) {
+        eng_human_dna_t dna;
+        eng_human_dna_init(200ull + (uint64_t)i, ENG_HUMAN_CARICATURE, &dna);
+        dna.archetype = eng_human_archetype_from_str(k_archs[i]);
+        dna.caricature = 0.9f;
+        eng_human_asset_t ha;
+        assert(eng_gen_human(&dna, &ha));
+        verify_human_mesh_valid(&ha);
+        eng_human_asset_free(&ha);
+    }
+
+    static const char *const k_sexes[3] = { "male", "female", "androgynous" };
+    static const char *const k_builds[6] = { "slender", "average", "fit", "muscular", "heavy", "fat" };
+    static const float k_ages[3] = { 9.0f, 30.0f, 74.0f };
+    for (int sx = 0; sx < 3; sx++) {
+        for (int bd = 0; bd < 6; bd++) {
+            eng_human_dna_t dna;
+            eng_human_dna_init(300ull + (uint64_t)(sx * 10 + bd), ENG_HUMAN_REALISTIC_LOWRES, &dna);
+            eng_human_dna_set_sex(&dna, k_sexes[sx]);
+            eng_human_dna_set_build(&dna, k_builds[bd]);
+            dna.age_years = k_ages[bd % 3];
+            eng_human_asset_t ha;
+            assert(eng_gen_human(&dna, &ha));
+            verify_human_mesh_valid(&ha);
+            eng_human_asset_free(&ha);
+        }
+    }
+
+    /* All 14 hairstyles, 6 beards, 7 expressions, 9 hats, 7 accessories, 11 tops, 6 bottoms, 7 shoes */
+    static const char *const k_hairs[14] = {
+        "bald", "buzz", "short_crop", "side_part", "bob", "shoulder_wave", "long_straight",
+        "ponytail", "twin_tails", "bun", "curly_afro", "mohawk", "spiky_locks", "braids"
+    };
+    static const char *const k_beards[6] = { "none", "stubble", "mustache", "goatee", "full_beard", "mutton_chops" };
+    static const char *const k_exprs[7]  = { "neutral", "smile", "scowl", "smirk", "surprised", "weary", "stoic" };
+    static const char *const k_hats[9]   = { "none", "cap", "beanie", "fedora", "beret", "hood", "helmet", "crown", "wizard_hat" };
+    static const char *const k_accs[7]   = { "none", "glasses", "monocle", "eyepatch", "scarf", "cape", "backpack" };
+    static const char *const k_tops[11]  = { "tunic", "shirt", "tank_top", "vest", "hoodie", "jacket", "trenchcoat", "dress", "robe", "armor_cuirass", "eva_suit" };
+    static const char *const k_bots[6]   = { "trousers", "cargo_pants", "shorts", "skirt_short", "skirt_long", "greaves" };
+    static const char *const k_shoes[7]  = { "boots", "tall_boots", "shoes", "sneakers", "sandals", "sabatons", "barefoot" };
+
+    for (int i = 0; i < 14; i++) {
+        eng_human_dna_t dna;
+        eng_human_dna_init(500ull + (uint64_t)i, (i % 2 == 0) ? ENG_HUMAN_REALISTIC_LOWRES : ENG_HUMAN_TABLETOP_MINI, &dna);
+        snprintf(dna.hair, sizeof(dna.hair), "%s", k_hairs[i]);
+        snprintf(dna.beard, sizeof(dna.beard), "%s", k_beards[i % 6]);
+        snprintf(dna.expression, sizeof(dna.expression), "%s", k_exprs[i % 7]);
+        snprintf(dna.hat, sizeof(dna.hat), "%s", k_hats[i % 9]);
+        snprintf(dna.accessory, sizeof(dna.accessory), "%s", k_accs[i % 7]);
+        snprintf(dna.top, sizeof(dna.top), "%s", k_tops[i % 11]);
+        snprintf(dna.bottom, sizeof(dna.bottom), "%s", k_bots[i % 6]);
+        snprintf(dna.shoes, sizeof(dna.shoes), "%s", k_shoes[i % 7]);
+        eng_human_asset_t ha;
+        assert(eng_gen_human(&dna, &ha));
+        verify_human_mesh_valid(&ha);
+        eng_human_asset_free(&ha);
+    }
+
+    /* Polity chaining across all 4 ruler trait triggers */
+    for (int t = 0; t < 4; t++) {
+        eng_hist_polity_t po;
+        memset(&po, 0, sizeof(po));
+        po.seed = 900ull + (uint64_t)t;
+        snprintf(po.name, sizeof(po.name), "Realm%d", t);
+        snprintf(po.ruler.name, sizeof(po.ruler.name), "Ruler%d", t);
+        po.tech_era = t;
+        po.banner_primary = eng_v3(0.75f, 0.15f, 0.15f);
+        po.banner_accent  = eng_v3(0.95f, 0.80f, 0.20f);
+        if (t == 0) po.ruler.ambition = 0.9f;
+        if (t == 1) po.ruler.zeal     = 0.9f;
+        if (t == 2) po.ruler.empathy  = 0.9f;
+        if (t == 3) po.ruler.honor    = 0.9f;
+        eng_human_dna_t dna;
+        eng_human_dna_from_polity(&po, ENG_HUMAN_HEROIC_COMIC, &dna);
+        assert(strcmp(dna.role, "king") == 0);
+        eng_human_asset_t ha;
+        assert(eng_gen_human(&dna, &ha));
+        verify_human_mesh_valid(&ha);
+        eng_human_asset_free(&ha);
+    }
+    eng_human_dna_t fd;
+    eng_human_dna_from_polity(NULL, ENG_HUMAN_REALISTIC_LOWRES, &fd);
+    eng_human_dna_from_polity(NULL, ENG_HUMAN_REALISTIC_LOWRES, NULL);
+}
+
+/* 3. Lua eng.gen.human / spawn_human / equip_human / sync_equipment + eng.anim.* (with Lua coverage!) */
+static void test_lua_human_bindings_and_stdlib(void) {
+    eng_runtime_cfg_t cfg = eng_runtime_default_cfg();
+    cfg.repo_root = ENG_SOURCE_DIR;
+    cfg.headless = true;
+    cfg.lua_cov_out_path = ENG_BINARY_DIR "/lua_coverage.info";
+
+    eng_runtime_t *rt = eng_runtime_create(&cfg);
+    assert(rt != NULL);
+
+    const char *script =
+        "local styles = eng.gen.human_styles()\n"
+        "assert(#styles == 10)\n"
+        "local hist = eng.gen.history({ seed = 42, years = 200, polities = 2 })\n"
+        "local blade = eng.gen.craft_weapon('sword', 'mythril', 'leather', 3, 42)\n"
+        "local h1 = eng.gen.spawn_human(eng, {\n"
+        "  seed = 11, style = 'realistic_lowres', sex = 'female', build = 'fit',\n"
+        "  age = 26, height = 1.72, era = 'modern', role = 'scout', expression = 'smile',\n"
+        "  hair = 'ponytail', beard = 'none', atlas = true, outline = false, plinth = false,\n"
+        "  outfit = { top = 'jacket', bottom = 'trousers', shoes = 'boots', hat = 'cap', accessory = 'scarf' },\n"
+        "  skin_color = {0.8, 0.62, 0.50}, hair_color = {0.2, 0.12, 0.08},\n"
+        "  top_color = {0.2, 0.35, 0.6}, bottom_color = {0.15, 0.18, 0.24}, accent_color = {0.9, 0.7, 0.2},\n"
+        "  pos = { 0, 0, -3 }, rot_deg = { 0, 180, 0 }, gait_speed = 1.0, weapon = blade,\n"
+        "})\n"
+        "assert(h1.entity > 0 and h1.mesh_id > 0 and h1.tex_id > 0 and h1.sockets.hand_r > 0)\n"
+        "eng.anim.set_head_look(h1.entity, 25.0, -5.0)\n"
+        "eng.anim.set_talk(h1.entity, 0.75)\n"
+        "eng.gen.sync_equipment(eng, h1)\n"
+        "local h2 = eng.gen.spawn_human(eng, {\n"
+        "  from_polity = hist.polities[1], style = 1, archetype = 'pompous', caricature = 0.85,\n"
+        "  sex_bias = 0.1, muscle = 0.6, fat = 0.8, era = 1, pos = { 2, 0, -3 },\n"
+        "})\n"
+        "assert(h2.style == 'caricature')\n"
+        "-- In-place regenerate on existing entity exercises eng_asset_update_mesh path\n"
+        "local h2b = eng.gen.human(h2.entity, { style = 'anime_cel', era = 'primitive', outline = true, plinth = true })\n"
+        "assert(h2b.mesh_id == h2.mesh_id)\n"
+        "eng.gen.human(h2.entity, { style = 'noir_angular', era = 'gunpowder', atlas = false })\n"
+        "eng.gen.human(h2.entity, { style = 'wooden_mannequin', era = 'sci_fi' })\n"
+        "assert(eng.anim.bone_pos(h1.entity, 99) == nil)\n"
+        "local h3 = eng.gen.spawn_human(eng, {})\n"
+        "eng.gen.sync_equipment(eng, h3)\n";
+
+    char rep[512] = {0};
+    bool ok = eng_runtime_exec_lua(rt, "phase12_human_cov", script, rep, sizeof(rep));
+    if (!ok) fprintf(stderr, "Lua phase12 error: %s\n", rep);
+    assert(ok);
+    eng_runtime_destroy(rt);
+}
+
+/* 4. Flagship Game 105_human_atelier Boot, GL Render & Playtest */
+static void test_game_105_atelier_playtest(void) {
+    eng_runtime_cfg_t cfg = eng_runtime_default_cfg();
+    cfg.repo_root = ENG_SOURCE_DIR;
+    cfg.game_dir = ENG_SOURCE_DIR "/games/105_human_atelier";
+    cfg.headless = false;
+    cfg.width = 640;
+    cfg.height = 360;
+    cfg.lua_cov_out_path = ENG_BINARY_DIR "/lua_coverage.info";
+
+    eng_runtime_t *rt = eng_runtime_create(&cfg);
+    assert(rt != NULL);
+    char err[512] = {0};
+    assert(eng_runtime_boot_game(rt, err, sizeof(err)));
+    assert(eng_runtime_step(rt, 1.0f / 60.0f, err, sizeof(err)));
+    assert(eng_runtime_render(rt, err, sizeof(err)));
+
+    char rep[512] = {0};
+    bool ok = eng_runtime_run_playtest(rt, "tests/playtest.lua", 600, rep, sizeof(rep));
+    if (!ok) fprintf(stderr, "105 playtest fail: %s\n", rep);
+    assert(ok);
+    eng_runtime_destroy(rt);
+}
+
+int main(void) {
+    test_all_ten_styles();
+    test_morphs_hair_beards_outfits_and_polity();
+    test_lua_human_bindings_and_stdlib();
+    test_game_105_atelier_playtest();
+    printf("[PASS] Phase 12 10-Style Procedural Humans, Body/Hair/Outfit Morphs & Game 105 tests passed.\n");
+    return 0;
+}

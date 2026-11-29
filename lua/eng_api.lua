@@ -385,6 +385,15 @@ eng.anim = {}
 --- Set procedural IK gait playback speed
 function eng.anim.set_gait_speed(ent: number, speed: number) end
 
+--- Aim rigged humanoid head bone smoothly in degrees
+function eng.anim.set_head_look(ent: number, yaw_deg: number, pitch_deg?: number) end
+
+--- Drive procedural jaw talk oscillation (0..1) on rigged humanoid
+function eng.anim.set_talk(ent: number, amount: number) end
+
+--- Return world-space position of animated skeleton bone socket
+function eng.anim.bone_pos(ent: number, bone_idx: integer): number|nil, number|nil, number|nil end
+
 --- Solve analytical 2-bone limb IK
 function eng.anim.ik_two_bone(ent: number, hip: integer, knee: integer, ankle: integer, tx: number, ty: number, tz: number): boolean end
 
@@ -666,4 +675,10 @@ function eng.gen.economy_price(base_value: number, scarcity?: number, war_factor
 
 --- Roll context-aware gold, weapons, armor & utilities loot drop
 function eng.gen.loot_roll(context?: string, tier?: integer, genre?: string, seed?: integer): table end
+
+--- Return ordered list of all 10 procedural low-poly human art style keys
+function eng.gen.human_styles(): table end
+
+--- Generate 20-bone rigged human across 10 styles with body/hair/outfit morphs, caricature & PBR atlas
+function eng.gen.human(ent: number, opts?: table): table end
 

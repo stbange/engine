@@ -1,0 +1,24 @@
+{
+  "id": "105_human_atelier",
+  "title": "Human Atelier (10-Style Low-Poly Character Studio)",
+  "description": "Sunlit 360p studio showcasing all 10 procedural low-poly human styles with male/female/fit/fat morphs, hair, outfits, and live Realistic-to-Caricature toggle.",
+  "genre": "sandbox_showcase",
+  "flagship": true,
+  "primitives": ["mesh", "sdf_text"],
+  "engine_version": "0.2.0",
+  "entry_script": "scripts/main.lua",
+  "pipeline": "forward",
+  "touch_preset": "dual_stick",
+  "xr_mode": "first_person",
+  "retro": {
+    "preset": "lowres_realism",
+    "pixel_height": 360,
+    "volumetric_fog": 0.35,
+    "ssao": 0.65,
+    "fog_sun_scatter": 0.72,
+    "fog_density": 0.008,
+    "fog_color": [0.76, 0.80, 0.86],
+    "fog_height": 5.0,
+    "bloom": 0.28
+  }
+}

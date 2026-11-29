@@ -461,4 +461,47 @@ function M.schedule(role, hour)
     return (role == "guard") and "patrol" or "work"
 end
 
+function M.equip_human(eng_root, human, item, slot)
+    local sk = slot or "hand_r"
+    local bidx = human.sockets and human.sockets[sk] or 13
+    local bx, by, bz = eng_root.anim.bone_pos(human.entity, bidx)
+    local pid = eng_root.scene.get_pocket(human.entity)
+    local ient = M.spawn_item(eng_root, item, {
+        pos = { bx or 0.0, by or 1.0, bz or 0.0 },
+        pocket = pid,
+        name = "eq_" .. sk .. "_" .. (item.kind or "item"),
+    })
+    local rec = { entity = ient, bone = bidx, slot = sk, item = item }
+    human.equipped = human.equipped or {}
+    human.equipped[#human.equipped + 1] = rec
+    return rec
+end
+
+function M.sync_equipment(eng_root, human)
+    if not human.equipped then return end
+    for i = 1, #human.equipped do
+        local rec = human.equipped[i]
+        local bx, by, bz = eng_root.anim.bone_pos(human.entity, rec.bone)
+        if bx then eng_root.scene.set_pos(rec.entity, bx, by, bz) end
+    end
+end
+
+function M.spawn_human(eng_root, opts)
+    opts = opts or {}
+    local pos = opts.pos or { 0.0, 0.0, 0.0 }
+    local pid = eng_root.scene.register_pocket(opts.pocket or "world")
+    local ent = eng_root.scene.spawn(opts.name or ("human_" .. (opts.style or "realistic") .. "_" .. tostring(opts.seed or 42)))
+    eng_root.scene.set_pocket(ent, pid)
+    eng_root.scene.set_pos(ent, pos[1], pos[2], pos[3])
+    if opts.rot_deg then
+        eng_root.scene.set_rot_deg(ent, opts.rot_deg[1] or 0.0, opts.rot_deg[2] or 0.0, opts.rot_deg[3] or 0.0)
+    end
+    local info = eng_root.gen.human(ent, opts)
+    info.entity = ent
+    info.pocket_id = pid
+    if opts.gait_speed then eng_root.anim.set_gait_speed(ent, opts.gait_speed) end
+    if opts.weapon then M.equip_human(eng_root, info, opts.weapon, "hand_r") end
+    return info
+end
+
 return M

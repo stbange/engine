@@ -41,5 +41,6 @@
 #include "eng_capture.h"
 #include "eng_sim.h"
 #include "eng_gen.h"
+#include "eng_human.h"
 
 #endif /* ENGINE_H */

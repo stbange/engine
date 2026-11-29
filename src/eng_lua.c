@@ -2054,6 +2054,31 @@ static int l_anim_ik_fabrik(lua_State *L) {
     lua_pushboolean(L, ok);
     return 1;
 }
+static int l_anim_set_head_look(lua_State *L) {
+    ent_visual_t *v = find_or_alloc_visual(get_rt(L), (eng_entity_t)luaL_checknumber(L, 1));
+    if (v && v->has_rig) {
+        v->gait.head_yaw_rad   = eng_clampf(chk_f(L, 2), -75.0f, 75.0f) * (ENG_PI / 180.0f);
+        v->gait.head_pitch_rad = eng_clampf(opt_f(L, 3, 0.0f), -45.0f, 45.0f) * (ENG_PI / 180.0f);
+    }
+    return 0;
+}
+static int l_anim_set_talk(lua_State *L) {
+    ent_visual_t *v = find_or_alloc_visual(get_rt(L), (eng_entity_t)luaL_checknumber(L, 1));
+    if (v && v->has_rig) v->gait.talk_amount = eng_clampf(chk_f(L, 2), 0.0f, 1.0f);
+    return 0;
+}
+static int l_anim_bone_pos(lua_State *L) {
+    eng_runtime_t *rt = get_rt(L);
+    eng_entity_t e = (eng_entity_t)luaL_checknumber(L, 1);
+    ent_visual_t *v = find_or_alloc_visual(rt, e);
+    uint32_t bi = (uint32_t)luaL_checkinteger(L, 2);
+    if (!v || !v->has_rig || bi >= v->skel.bone_count) { lua_pushnil(L); return 1; }
+    eng_vec3_t bp = eng_v3(v->pose.world_mats[bi].m[12], v->pose.world_mats[bi].m[13], v->pose.world_mats[bi].m[14]);
+    const eng_mat4_t *wm = eng_scene_get_world_matrix(rt->scene, e);
+    if (wm) bp = eng_mat4_transform_point(wm, bp);
+    lua_pushnumber(L, bp.x); lua_pushnumber(L, bp.y); lua_pushnumber(L, bp.z);
+    return 3;
+}
 
 static eng_net_transport_t parse_net_tr(const char *s) {
     if (s && strcmp(s, "udp") == 0) return ENG_NET_UDP;
@@ -3362,6 +3387,162 @@ static int l_gen_loot_roll(lua_State *L) {
     lua_setfield(L, -2, "utilities");
     return 1;
 }
+static int l_gen_human_styles(lua_State *L) {
+    lua_newtable(L);
+    for (int i = 0; i < ENG_HUMAN_STYLE_COUNT; i++) {
+        lua_pushstring(L, eng_human_style_name((eng_human_style_t)i));
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 1;
+}
+static void read_str_fld(lua_State *L, int tidx, const char *key, char *dst, size_t cap) {
+    lua_getfield(L, tidx, key);
+    if (lua_type(L, -1) == LUA_TSTRING) snprintf(dst, cap, "%s", lua_tostring(L, -1));
+    lua_pop(L, 1);
+}
+static void read_num_fld(lua_State *L, int tidx, const char *key, float *dst) {
+    lua_getfield(L, tidx, key);
+    if (lua_type(L, -1) == LUA_TNUMBER) *dst = (float)lua_tonumber(L, -1);
+    lua_pop(L, 1);
+}
+static int l_gen_human(lua_State *L) {
+    eng_runtime_t *rt = get_rt(L);
+    eng_entity_t e = (eng_entity_t)luaL_checknumber(L, 1);
+    uint64_t seed = opt_seed_tbl(L, 2, 42ull);
+    eng_human_style_t style = ENG_HUMAN_REALISTIC_LOWRES;
+    if (lua_istable(L, 2)) {
+        lua_getfield(L, 2, "style");
+        if (lua_type(L, -1) == LUA_TSTRING) style = eng_human_style_from_str(lua_tostring(L, -1));
+        else if (lua_type(L, -1) == LUA_TNUMBER) style = (eng_human_style_t)lua_tointeger(L, -1);
+        lua_pop(L, 1);
+    }
+    eng_human_dna_t dna;
+    eng_human_dna_init(seed, style, &dna);
+
+    if (lua_istable(L, 2)) {
+        /* Optional direct chaining from eng.gen.history polity table */
+        lua_getfield(L, 2, "from_polity");
+        if (lua_istable(L, -1)) {
+            int pidx = lua_gettop(L);
+            eng_hist_polity_t po;
+            memset(&po, 0, sizeof(po));
+            po.seed = seed;
+            read_str_fld(L, pidx, "name", po.name, sizeof(po.name));
+            read_str_fld(L, pidx, "ruler_name", po.ruler.name, sizeof(po.ruler.name));
+            lua_getfield(L, pidx, "tech_era"); if (lua_isnumber(L, -1)) po.tech_era = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+            lua_getfield(L, pidx, "banner_primary"); po.banner_primary = opt_tbl_v3(L, lua_gettop(L), dna.top_rgb); lua_pop(L, 1);
+            lua_getfield(L, pidx, "banner_accent");  po.banner_accent  = opt_tbl_v3(L, lua_gettop(L), dna.accent_rgb); lua_pop(L, 1);
+            eng_human_dna_from_polity(&po, style, &dna);
+        }
+        lua_pop(L, 1);
+
+        lua_getfield(L, 2, "archetype");
+        if (lua_type(L, -1) == LUA_TSTRING) dna.archetype = eng_human_archetype_from_str(lua_tostring(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "sex");
+        if (lua_type(L, -1) == LUA_TSTRING) eng_human_dna_set_sex(&dna, lua_tostring(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "build");
+        if (lua_type(L, -1) == LUA_TSTRING) eng_human_dna_set_build(&dna, lua_tostring(L, -1));
+        lua_pop(L, 1);
+
+        read_num_fld(L, 2, "caricature", &dna.caricature);
+        read_num_fld(L, 2, "sex_bias",   &dna.sex_bias);
+        read_num_fld(L, 2, "muscle",     &dna.muscle);
+        read_num_fld(L, 2, "fat",        &dna.fat);
+        read_num_fld(L, 2, "age",        &dna.age_years);
+        read_num_fld(L, 2, "height",     &dna.height_m);
+        lua_getfield(L, 2, "era");
+        if (lua_type(L, -1) == LUA_TNUMBER) dna.era = (int)lua_tointeger(L, -1);
+        else if (lua_type(L, -1) == LUA_TSTRING) {
+            const char *es = lua_tostring(L, -1);
+            dna.era = (strcmp(es, "primitive") == 0) ? 0 : (strcmp(es, "medieval") == 0 ? 1
+                    : (strcmp(es, "gunpowder") == 0 ? 2 : (strcmp(es, "modern") == 0 ? 3 : 4)));
+        }
+        lua_pop(L, 1);
+
+        read_str_fld(L, 2, "role",       dna.role,       sizeof(dna.role));
+        read_str_fld(L, 2, "expression", dna.expression, sizeof(dna.expression));
+        read_str_fld(L, 2, "hair",       dna.hair,       sizeof(dna.hair));
+        read_str_fld(L, 2, "beard",      dna.beard,      sizeof(dna.beard));
+        read_str_fld(L, 2, "top",        dna.top,        sizeof(dna.top));
+        read_str_fld(L, 2, "bottom",     dna.bottom,     sizeof(dna.bottom));
+        read_str_fld(L, 2, "shoes",      dna.shoes,      sizeof(dna.shoes));
+        read_str_fld(L, 2, "hat",        dna.hat,        sizeof(dna.hat));
+        read_str_fld(L, 2, "accessory",  dna.accessory,  sizeof(dna.accessory));
+
+        lua_getfield(L, 2, "outfit");
+        if (lua_istable(L, -1)) {
+            int oidx = lua_gettop(L);
+            read_str_fld(L, oidx, "top",       dna.top,       sizeof(dna.top));
+            read_str_fld(L, oidx, "bottom",    dna.bottom,    sizeof(dna.bottom));
+            read_str_fld(L, oidx, "shoes",     dna.shoes,     sizeof(dna.shoes));
+            read_str_fld(L, oidx, "hat",       dna.hat,       sizeof(dna.hat));
+            read_str_fld(L, oidx, "accessory", dna.accessory, sizeof(dna.accessory));
+        }
+        lua_pop(L, 1);
+
+        lua_getfield(L, 2, "atlas");   if (!lua_isnil(L, -1)) dna.use_atlas = lua_toboolean(L, -1) ? 1 : 0; lua_pop(L, 1);
+        lua_getfield(L, 2, "outline"); if (!lua_isnil(L, -1)) dna.outline   = lua_toboolean(L, -1) ? 1 : 0; lua_pop(L, 1);
+        lua_getfield(L, 2, "plinth");  if (!lua_isnil(L, -1)) dna.plinth    = lua_toboolean(L, -1) ? 1 : 0; lua_pop(L, 1);
+
+        lua_getfield(L, 2, "skin_color");   if (lua_istable(L, -1)) dna.skin_rgb   = opt_tbl_v3(L, lua_gettop(L), dna.skin_rgb);   lua_pop(L, 1);
+        lua_getfield(L, 2, "hair_color");   if (lua_istable(L, -1)) dna.hair_rgb   = opt_tbl_v3(L, lua_gettop(L), dna.hair_rgb);   lua_pop(L, 1);
+        lua_getfield(L, 2, "top_color");    if (lua_istable(L, -1)) dna.top_rgb    = opt_tbl_v3(L, lua_gettop(L), dna.top_rgb);    lua_pop(L, 1);
+        lua_getfield(L, 2, "bottom_color"); if (lua_istable(L, -1)) dna.bottom_rgb = opt_tbl_v3(L, lua_gettop(L), dna.bottom_rgb); lua_pop(L, 1);
+        lua_getfield(L, 2, "accent_color"); if (lua_istable(L, -1)) dna.accent_rgb = opt_tbl_v3(L, lua_gettop(L), dna.accent_rgb); lua_pop(L, 1);
+    }
+
+    eng_human_asset_t ha;
+    if (!eng_gen_human(&dna, &ha)) return 0;
+
+    ent_visual_t *v = find_or_alloc_visual(rt, e);
+    uint32_t mid = 0u, tid = 0u;
+    if (v && v->mesh_id != 0u) {
+        eng_asset_update_mesh(rt->assets, v->mesh_id, &ha.mesh);
+        mid = v->mesh_id;
+    } else {
+        mid = eng_asset_upload_mesh(rt->assets, "gen_human", &ha.mesh);
+    }
+    if (ha.albedo_rgba && ha.pbr_rgba && ha.tex_size > 0) {
+        tid = eng_asset_create_texture_rgba(rt->assets, "human_albedo", ha.tex_size, ha.tex_size, ha.albedo_rgba, ha.nearest_tex);
+        uint32_t nid = eng_asset_create_texture_rgba(rt->assets, "human_pbr", ha.tex_size, ha.tex_size, ha.pbr_rgba, ha.nearest_tex);
+        if (tid && nid) eng_asset_set_texture_pbr(rt->assets, tid, nid);
+    }
+    if (v) {
+        v->mesh_id = mid;
+        v->tex_id = tid;
+        v->color = (eng_vec4_t){1.0f, 1.0f, 1.0f, 1.0f};
+        v->roughness = (ha.dna.style == ENG_HUMAN_WOODEN_MANNEQUIN) ? 0.42f : 0.72f;
+        v->metallic = (ha.dna.style == ENG_HUMAN_WOODEN_MANNEQUIN) ? 0.18f : 0.0f;
+        v->cast_shadow = true;
+        v->has_rig = true;
+        v->skel = ha.skeleton;
+        v->gait = ha.gait;
+        v->gait_speed = 0.0f;
+        eng_anim_pose_reset(&v->skel, &v->pose);
+        eng_anim_compute_skin_matrices(&v->skel, &v->pose);
+    }
+
+    lua_newtable(L);
+    lua_pushstring(L, ha.dna.name); lua_setfield(L, -2, "name");
+    lua_pushstring(L, ha.dna.role); lua_setfield(L, -2, "role");
+    lua_pushstring(L, eng_human_style_name(ha.dna.style)); lua_setfield(L, -2, "style");
+    lua_pushnumber(L, ha.dna.height_m); lua_setfield(L, -2, "height");
+    lua_pushstring(L, ha.dna.hair); lua_setfield(L, -2, "hair");
+    lua_pushstring(L, ha.dna.top); lua_setfield(L, -2, "top");
+    lua_pushstring(L, ha.dna.expression); lua_setfield(L, -2, "expression");
+    lua_pushinteger(L, (lua_Integer)mid); lua_setfield(L, -2, "mesh_id");
+    lua_pushinteger(L, (lua_Integer)tid); lua_setfield(L, -2, "tex_id");
+    lua_newtable(L);
+    lua_pushinteger(L, ha.bone_head);   lua_setfield(L, -2, "head");
+    lua_pushinteger(L, ha.bone_chest);  lua_setfield(L, -2, "chest");
+    lua_pushinteger(L, ha.bone_hand_l); lua_setfield(L, -2, "hand_l");
+    lua_pushinteger(L, ha.bone_hand_r); lua_setfield(L, -2, "hand_r");
+    lua_setfield(L, -2, "sockets");
+    eng_human_asset_free(&ha);
+    return 1;
+}
 
 /* Master single-source C API registration table (drives BOTH runtime bindings AND lua/eng_api.lua!) */
 static const lua_fn_desc_t k_api_table[] = {
@@ -3478,6 +3659,9 @@ static const lua_fn_desc_t k_api_table[] = {
     {"particles", "set_pos",          l_part_set_pos,          "(emitter_id: integer, x: number, y: number, z: number, pocket?: integer)", "Move particle emitter origin and optional pocket"},
     {"particles", "set_rate",         l_part_set_rate,         "(emitter_id: integer, rate: number)", "Set continuous particle emission rate"},
     {"anim",      "set_gait_speed",   l_anim_set_gait_speed,   "(ent: number, speed: number)", "Set procedural IK gait playback speed"},
+    {"anim",      "set_head_look",    l_anim_set_head_look,    "(ent: number, yaw_deg: number, pitch_deg?: number)", "Aim rigged humanoid head bone smoothly in degrees"},
+    {"anim",      "set_talk",         l_anim_set_talk,         "(ent: number, amount: number)", "Drive procedural jaw talk oscillation (0..1) on rigged humanoid"},
+    {"anim",      "bone_pos",         l_anim_bone_pos,         "(ent: number, bone_idx: integer): number|nil, number|nil, number|nil", "Return world-space position of animated skeleton bone socket"},
     {"anim",      "ik_two_bone",      l_anim_ik_two_bone,      "(ent: number, hip: integer, knee: integer, ankle: integer, tx: number, ty: number, tz: number): boolean", "Solve analytical 2-bone limb IK"},
     {"anim",      "ik_fabrik",        l_anim_ik_fabrik,        "(ent: number, chain_bones: table, tx: number, ty: number, tz: number, iters?: integer): boolean", "Solve multi-joint FABRIK chain IK"},
     {"audio",     "synth",            l_audio_synth,           "(wave?: string, freq_start?: number, dur?: number, freq_end?: number): integer", "Synthesize retro ADSR sound clip"},
@@ -3562,7 +3746,9 @@ static const lua_fn_desc_t k_api_table[] = {
     {"gen",       "craft_weapon",     l_gen_craft_weapon,      "(kind: string, primary_mat: string, binding_mat?: string, skill?: integer, seed?: integer): table", "Craft weapon from physical material properties (hardness, toughness, conductivity, magic)"},
     {"gen",       "salvage_weapon",   l_gen_salvage_weapon,    "(weapon: table, skill?: number, seed?: integer): table", "Disassemble weapon into raw materials and salvage components"},
     {"gen",       "economy_price",    l_gen_economy_price,     "(base_value: number, scarcity?: number, war_factor?: number, distance_factor?: number): number", "Compute dynamic scarcity/war/distance merchant price"},
-    {"gen",       "loot_roll",        l_gen_loot_roll,         "(context?: string, tier?: integer, genre?: string, seed?: integer): table", "Roll context-aware gold, weapons, armor & utilities loot drop"}
+    {"gen",       "loot_roll",        l_gen_loot_roll,         "(context?: string, tier?: integer, genre?: string, seed?: integer): table", "Roll context-aware gold, weapons, armor & utilities loot drop"},
+    {"gen",       "human_styles",     l_gen_human_styles,      "(): table", "Return ordered list of all 10 procedural low-poly human art style keys"},
+    {"gen",       "human",            l_gen_human,             "(ent: number, opts?: table): table", "Generate 20-bone rigged human across 10 styles with body/hair/outfit morphs, caricature & PBR atlas"}
 };
 
 /* Strict __index metatable suggesting closest valid function via Levenshtein distance! */

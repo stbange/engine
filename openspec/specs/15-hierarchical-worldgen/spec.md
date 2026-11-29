@@ -53,3 +53,11 @@ The engine SHALL generate modular `fantasy`, `makeshift`, `contemporary`, and `s
 #### Scenario: Material-inherited crafting, salvage, and live spell execution
 - **WHEN** a weapon is crafted from physical materials, salvaged into parts, and a `voltaic` spell is cast via `eng.gen.cast_spell`
 - **THEN** weapon stats reflect input material density and hardness, salvage recovers constituent parts, and the spell excites `eng_sim` cells and `eng_physics` bodies
+
+### Requirement: Ten-Style Procedural Low-Poly Humans with Body Morphs, Clothing, Hair, and Caricature
+`eng_gen_human` and `eng.gen.human` / `eng.gen.spawn_human` SHALL generate deterministically rigged 20-bone low-poly humans across ten distinct artistic styles (`realistic_lowres`, `caricature`, `ps1_retro`, `faceted_crystal`, `heroic_comic`, `chibi_tactics`, `noir_angular`, `tabletop_mini`, `anime_cel`, `wooden_mannequin`) with male/female/fit/fat body morphs, conformant hair and clothing, an orthogonal caricature amplifier, procedural texture atlases, and bone-socket equipment support.
+
+#### Scenario: Multi-style realistic and caricature human generation with conformant outfits
+- **WHEN** humans are generated across all ten styles with varied `sex`, `build`, `age`, `hair`, `beard`, `expression`, `outfit`, `from_polity`, and `caricature` (`0.0`–`1.0`) parameters
+- **THEN** every generated asset produces finite normalized skin weights within the 48-bone WebGL2 budget, style-appropriate lofted/sculpted geometry and optional procedural albedo+PBR atlas, working 2-bone IK leg and arm-swing/head-look animation, and valid `hand_r`/`hand_l`/`head`/`back` equipment sockets
+

@@ -53,6 +53,12 @@ VALID_XR = {"diorama", "cockpit", "first_person", "6dof"}
 VALID_PIPELINES = {"forward", "deferred"}
 VALID_SPLIT_LAYOUTS = {"vertical", "horizontal", "top2_bot1", "grid4"}
 VALID_PDEV_MODES = {"auto", "keyboard", "gamepad"}
+VALID_HUMAN_STYLES = {
+    "realistic_lowres", "realistic", "caricature", "ps1_retro", "ps1",
+    "faceted_crystal", "faceted", "lowpoly", "heroic_comic", "heroic", "comic",
+    "chibi_tactics", "chibi", "noir_angular", "noir", "tabletop_mini", "mini",
+    "miniature", "anime_cel", "anime", "cel", "wooden_mannequin", "mannequin", "puppet",
+}
 VALID_GAME_RETRO_KEYS = {
     "preset", "render_scale", "pixel_height", "sharp_upscale", "ssao", "volumetric_fog", "fog_sun_scatter",
     "vertex_snap", "nearest_textures", "dither_bayer",
@@ -307,6 +313,13 @@ def audit_game(root, gdir, opt_keys, recipes, actions):
             report("ERROR", "invalid-enum-value", ln,
                    f"eng.input.set_player_device mode '{m.group(1)}' unsupported",
                    f"Use one of {sorted(VALID_PDEV_MODES)}.")
+    for fn in ("eng.gen.human", "eng.gen.spawn_human"):
+        for ln, arg in find_calls(code, fn):
+            m = re.search(r'\bstyle\s*=\s*"([^"]+)"', arg)
+            if m and m.group(1) not in VALID_HUMAN_STYLES:
+                report("ERROR", "invalid-enum-value", ln,
+                       f"{fn} style '{m.group(1)}' unsupported",
+                       f"Use one of {sorted(VALID_HUMAN_STYLES)}.")
 
     # 3. Unbound input action names (skip concatenated dynamic strings like `p .. "_up"`)
     for fn in ("eng.input.down", "eng.input.pressed", "eng.input.axis2d"):
