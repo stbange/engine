@@ -29,6 +29,13 @@ typedef enum {
 } eng_human_style_t;
 
 typedef enum {
+    ENG_HUMAN_DETAIL_LOW    = 0, /* Base low-poly (1x slices/rings, 64-128px atlas) */
+    ENG_HUMAN_DETAIL_MEDIUM = 1, /* Mid-poly sculpted (2x slices + Catmull-Rom subdiv, 256px atlas) */
+    ENG_HUMAN_DETAIL_HIGH   = 2, /* High-poly anatomical (3x slices + 3x spline subdiv, 512px atlas) */
+    ENG_HUMAN_DETAIL_COUNT  = 3
+} eng_human_detail_t;
+
+typedef enum {
     ENG_ARCH_AUTO     = 0,
     ENG_ARCH_BALANCED = 1,
     ENG_ARCH_BRUTE    = 2,
@@ -42,6 +49,7 @@ typedef enum {
 typedef struct {
     uint64_t seed;
     eng_human_style_t style;
+    eng_human_detail_t detail;     /* 0=low, 1=medium, 2=high (30 style x detail variants) */
     eng_human_archetype_t archetype;
     float caricature;      /* 0.0 = natural proportions .. 1.0 = heavy editorial caricature */
 
@@ -72,8 +80,8 @@ typedef struct {
     char beard[16];        /* none, stubble, mustache, goatee, full_beard, mutton_chops */
 
     /* Conformant clothing slots */
-    char top[20];          /* tunic, shirt, tank_top, vest, hoodie, jacket, trenchcoat, dress, robe, armor_cuirass, eva_suit */
-    char bottom[20];       /* trousers, cargo_pants, shorts, skirt_short, skirt_long, greaves */
+    char top[20];          /* tunic, shirt, tank_top, vest, hoodie, jacket, trenchcoat, dress, robe, armor_cuirass, eva_suit, bikini_top */
+    char bottom[20];       /* trousers, cargo_pants, shorts, skirt_short, skirt_long, greaves, bikini_bottom */
     char shoes[20];        /* boots, tall_boots, shoes, sneakers, sandals, sabatons, barefoot */
     char hat[20];          /* none, cap, beanie, fedora, beret, hood, helmet, crown, wizard_hat */
     char accessory[20];    /* none, glasses, monocle, eyepatch, scarf, cape, backpack */
@@ -110,6 +118,8 @@ typedef struct {
 
 const char *eng_human_style_name(eng_human_style_t style);
 eng_human_style_t eng_human_style_from_str(const char *s);
+const char *eng_human_detail_name(eng_human_detail_t detail);
+eng_human_detail_t eng_human_detail_from_str(const char *s);
 eng_human_archetype_t eng_human_archetype_from_str(const char *s);
 
 /* Initialize deterministic Human DNA with realistic body, hair, clothing & palette from seed. */

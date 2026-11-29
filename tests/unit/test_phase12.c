@@ -44,42 +44,61 @@ static void test_all_ten_styles(void) {
     }
     assert(eng_human_style_name((eng_human_style_t)99) != NULL);
 
+    /* Verify 3 polygon detail tiers (low < medium < high) & detail name/parser helpers */
+    static const char *const k_det_aliases[] = { "low", "lo", "0", "medium", "med", "mid", "1", "high", "hi", "2", "unknown", "" };
+    for (size_t i = 0; i < sizeof(k_det_aliases) / sizeof(k_det_aliases[0]); i++) {
+        eng_human_detail_t dt = eng_human_detail_from_str(k_det_aliases[i]);
+        assert(dt >= 0 && dt < ENG_HUMAN_DETAIL_COUNT);
+        assert(eng_human_detail_name(dt) != NULL);
+    }
+    assert(eng_human_detail_from_str(NULL) == ENG_HUMAN_DETAIL_LOW);
+    assert(eng_human_detail_name((eng_human_detail_t)99) != NULL);
+
     for (int s = 0; s < ENG_HUMAN_STYLE_COUNT; s++) {
-        eng_human_dna_t dna;
-        eng_human_dna_init(100ull + (uint64_t)s * 13ull, (eng_human_style_t)s, &dna);
-        eng_human_asset_t ha;
-        assert(eng_gen_human(&dna, &ha));
-        verify_human_mesh_valid(&ha);
+        size_t prev_idx = 0;
+        for (int d = 0; d < ENG_HUMAN_DETAIL_COUNT; d++) {
+            eng_human_dna_t dna;
+            eng_human_dna_init(100ull + (uint64_t)s * 13ull, (eng_human_style_t)s, &dna);
+            dna.detail = (eng_human_detail_t)d;
+            eng_human_asset_t ha;
+            assert(eng_gen_human(&dna, &ha));
+            verify_human_mesh_valid(&ha);
+            assert(ha.mesh.idx_count > prev_idx);
+            prev_idx = ha.mesh.idx_count;
 
-        /* Verify upper-body + 2-bone IK animation steps cleanly without NaN */
-        eng_anim_pose_t pose;
-        eng_anim_pose_reset(&ha.skeleton, &pose);
-        ha.gait.head_yaw_rad = 0.35f;
-        ha.gait.head_pitch_rad = -0.10f;
-        ha.gait.talk_amount = 0.8f;
-        eng_anim_step_gait(&ha.skeleton, &ha.gait, 0.42f, 1.0f, &pose);
-        eng_anim_compute_skin_matrices(&ha.skeleton, &pose);
-        assert(isfinite(pose.world_mats[ha.bone_hand_r].m[12]));
-
-        /* Verify atlas pixel diversity when atlas is generated */
-        if (ha.albedo_rgba) {
-            assert(ha.pbr_rgba != NULL && ha.tex_size >= 64);
-            int min_r = 255, max_r = 0;
-            size_t npx = (size_t)ha.tex_size * (size_t)ha.tex_size;
-            for (size_t p = 0; p < npx; p += 7u) {
-                int rv = ha.albedo_rgba[p * 4u];
-                if (rv < min_r) min_r = rv;
-                if (rv > max_r) max_r = rv;
+            if (d == 0) {
+                /* Verify upper-body + 2-bone IK animation steps cleanly without NaN */
+                eng_anim_pose_t pose;
+                eng_anim_pose_reset(&ha.skeleton, &pose);
+                ha.gait.head_yaw_rad = 0.35f;
+                ha.gait.head_pitch_rad = -0.10f;
+                ha.gait.talk_amount = 0.8f;
+                eng_anim_step_gait(&ha.skeleton, &ha.gait, 0.42f, 1.0f, &pose);
+                eng_anim_compute_skin_matrices(&ha.skeleton, &pose);
+                assert(isfinite(pose.world_mats[ha.bone_hand_r].m[12]));
             }
-            assert(max_r - min_r > 20);
+
+            /* Verify atlas pixel diversity & resolution scaling when atlas is generated */
+            if (ha.albedo_rgba) {
+                assert(ha.pbr_rgba != NULL && ha.tex_size >= (64 << d));
+                int min_r = 255, max_r = 0;
+                size_t npx = (size_t)ha.tex_size * (size_t)ha.tex_size;
+                for (size_t p = 0; p < npx; p += 11u) {
+                    int rv = ha.albedo_rgba[p * 4u];
+                    if (rv < min_r) min_r = rv;
+                    if (rv > max_r) max_r = rv;
+                }
+                assert(max_r - min_r > 20);
+            }
+            eng_human_asset_free(&ha);
         }
-        eng_human_asset_free(&ha);
     }
 
-    /* Outline toggle explicitly doubles geometry cleanly */
+    /* Outline toggle explicitly doubles geometry cleanly (with thin extrusion on 3D face features) */
     eng_human_dna_t d_no, d_ol;
     eng_human_dna_init(77ull, ENG_HUMAN_REALISTIC_LOWRES, &d_no);
     d_no.outline = 0;
+    d_no.detail = (eng_human_detail_t)99; /* invalid detail clamps safely to low */
     d_ol = d_no;
     d_ol.outline = 1;
     eng_human_asset_t a_no, a_ol;
@@ -132,7 +151,7 @@ static void test_morphs_hair_beards_outfits_and_polity(void) {
         }
     }
 
-    /* All 14 hairstyles, 6 beards, 7 expressions, 9 hats, 7 accessories, 11 tops, 6 bottoms, 7 shoes */
+    /* All 14 hairstyles, 6 beards, 7 expressions, 9 hats, 7 accessories, 12 tops (incl. bikini_top), 7 bottoms (incl. bikini_bottom), 7 shoes */
     static const char *const k_hairs[14] = {
         "bald", "buzz", "short_crop", "side_part", "bob", "shoulder_wave", "long_straight",
         "ponytail", "twin_tails", "bun", "curly_afro", "mohawk", "spiky_locks", "braids"
@@ -141,24 +160,44 @@ static void test_morphs_hair_beards_outfits_and_polity(void) {
     static const char *const k_exprs[7]  = { "neutral", "smile", "scowl", "smirk", "surprised", "weary", "stoic" };
     static const char *const k_hats[9]   = { "none", "cap", "beanie", "fedora", "beret", "hood", "helmet", "crown", "wizard_hat" };
     static const char *const k_accs[7]   = { "none", "glasses", "monocle", "eyepatch", "scarf", "cape", "backpack" };
-    static const char *const k_tops[11]  = { "tunic", "shirt", "tank_top", "vest", "hoodie", "jacket", "trenchcoat", "dress", "robe", "armor_cuirass", "eva_suit" };
-    static const char *const k_bots[6]   = { "trousers", "cargo_pants", "shorts", "skirt_short", "skirt_long", "greaves" };
+    static const char *const k_tops[12]  = { "tunic", "shirt", "tank_top", "vest", "hoodie", "jacket", "trenchcoat", "dress", "robe", "armor_cuirass", "eva_suit", "bikini_top" };
+    static const char *const k_bots[7]   = { "trousers", "cargo_pants", "shorts", "skirt_short", "skirt_long", "greaves", "bikini_bottom" };
     static const char *const k_shoes[7]  = { "boots", "tall_boots", "shoes", "sneakers", "sandals", "sabatons", "barefoot" };
 
     for (int i = 0; i < 14; i++) {
         eng_human_dna_t dna;
         eng_human_dna_init(500ull + (uint64_t)i, (i % 2 == 0) ? ENG_HUMAN_REALISTIC_LOWRES : ENG_HUMAN_TABLETOP_MINI, &dna);
+        if (i == 11) { eng_human_dna_set_sex(&dna, "female"); dna.detail = ENG_HUMAN_DETAIL_HIGH; }
         snprintf(dna.hair, sizeof(dna.hair), "%s", k_hairs[i]);
         snprintf(dna.beard, sizeof(dna.beard), "%s", k_beards[i % 6]);
         snprintf(dna.expression, sizeof(dna.expression), "%s", k_exprs[i % 7]);
         snprintf(dna.hat, sizeof(dna.hat), "%s", k_hats[i % 9]);
         snprintf(dna.accessory, sizeof(dna.accessory), "%s", k_accs[i % 7]);
-        snprintf(dna.top, sizeof(dna.top), "%s", k_tops[i % 11]);
-        snprintf(dna.bottom, sizeof(dna.bottom), "%s", k_bots[i % 6]);
+        snprintf(dna.top, sizeof(dna.top), "%s", k_tops[i % 12]);
+        snprintf(dna.bottom, sizeof(dna.bottom), "%s", k_bots[i % 7]);
         snprintf(dna.shoes, sizeof(dna.shoes), "%s", k_shoes[i % 7]);
         eng_human_asset_t ha;
         assert(eng_gen_human(&dna, &ha));
         verify_human_mesh_valid(&ha);
+        eng_human_asset_free(&ha);
+    }
+
+    /* Dedicated high-poly female bikini swimwear + atlas coverage */
+    {
+        eng_human_dna_t bk;
+        eng_human_dna_init(777ull, ENG_HUMAN_REALISTIC_LOWRES, &bk);
+        eng_human_dna_set_sex(&bk, "female");
+        eng_human_dna_set_build(&bk, "fit");
+        bk.detail = ENG_HUMAN_DETAIL_HIGH;
+        snprintf(bk.top, sizeof(bk.top), "bikini_top");
+        snprintf(bk.bottom, sizeof(bk.bottom), "bikini_bottom");
+        snprintf(bk.shoes, sizeof(bk.shoes), "barefoot");
+        snprintf(bk.hair, sizeof(bk.hair), "shoulder_wave");
+        snprintf(bk.expression, sizeof(bk.expression), "smile");
+        eng_human_asset_t ha;
+        assert(eng_gen_human(&bk, &ha));
+        verify_human_mesh_valid(&ha);
+        assert(ha.tex_size == 512);
         eng_human_asset_free(&ha);
     }
 
@@ -205,26 +244,27 @@ static void test_lua_human_bindings_and_stdlib(void) {
         "local hist = eng.gen.history({ seed = 42, years = 200, polities = 2 })\n"
         "local blade = eng.gen.craft_weapon('sword', 'mythril', 'leather', 3, 42)\n"
         "local h1 = eng.gen.spawn_human(eng, {\n"
-        "  seed = 11, style = 'realistic_lowres', sex = 'female', build = 'fit',\n"
+        "  seed = 11, style = 'realistic_lowres', detail = 'high', sex = 'female', build = 'fit',\n"
         "  age = 26, height = 1.72, era = 'modern', role = 'scout', expression = 'smile',\n"
         "  hair = 'ponytail', beard = 'none', atlas = true, outline = false, plinth = false,\n"
-        "  outfit = { top = 'jacket', bottom = 'trousers', shoes = 'boots', hat = 'cap', accessory = 'scarf' },\n"
-        "  skin_color = {0.8, 0.62, 0.50}, hair_color = {0.2, 0.12, 0.08},\n"
-        "  top_color = {0.2, 0.35, 0.6}, bottom_color = {0.15, 0.18, 0.24}, accent_color = {0.9, 0.7, 0.2},\n"
+        "  outfit = { top = 'bikini_top', bottom = 'bikini_bottom', shoes = 'barefoot', hat = 'none', accessory = 'none' },\n"
+        "  skin_color = {0.8, 0.62, 0.50}, hair_color = {0.2, 0.12, 0.08}, eye_color = {0.18, 0.58, 0.72},\n"
+        "  top_color = {0.92, 0.24, 0.34}, bottom_color = {0.92, 0.24, 0.34}, accent_color = {0.95, 0.78, 0.24},\n"
         "  pos = { 0, 0, -3 }, rot_deg = { 0, 180, 0 }, gait_speed = 1.0, weapon = blade,\n"
         "})\n"
         "assert(h1.entity > 0 and h1.mesh_id > 0 and h1.tex_id > 0 and h1.sockets.hand_r > 0)\n"
+        "assert(h1.detail == 'high' and h1.triangles > 3000)\n"
         "eng.anim.set_head_look(h1.entity, 25.0, -5.0)\n"
         "eng.anim.set_talk(h1.entity, 0.75)\n"
         "eng.gen.sync_equipment(eng, h1)\n"
         "local h2 = eng.gen.spawn_human(eng, {\n"
-        "  from_polity = hist.polities[1], style = 1, archetype = 'pompous', caricature = 0.85,\n"
+        "  from_polity = hist.polities[1], style = 1, detail = 1, archetype = 'pompous', caricature = 0.85,\n"
         "  sex_bias = 0.1, muscle = 0.6, fat = 0.8, era = 1, pos = { 2, 0, -3 },\n"
         "})\n"
-        "assert(h2.style == 'caricature')\n"
+        "assert(h2.style == 'caricature' and h2.detail == 'medium')\n"
         "-- In-place regenerate on existing entity exercises eng_asset_update_mesh path\n"
-        "local h2b = eng.gen.human(h2.entity, { style = 'anime_cel', era = 'primitive', outline = true, plinth = true })\n"
-        "assert(h2b.mesh_id == h2.mesh_id)\n"
+        "local h2b = eng.gen.human(h2.entity, { style = 'anime_cel', detail = 'low', era = 'primitive', outline = true, plinth = true })\n"
+        "assert(h2b.mesh_id == h2.mesh_id and h2b.detail == 'low')\n"
         "eng.gen.human(h2.entity, { style = 'noir_angular', era = 'gunpowder', atlas = false })\n"
         "eng.gen.human(h2.entity, { style = 'wooden_mannequin', era = 'sci_fi' })\n"
         "assert(eng.anim.bone_pos(h1.entity, 99) == nil)\n"

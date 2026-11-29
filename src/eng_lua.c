@@ -3436,6 +3436,11 @@ static int l_gen_human(lua_State *L) {
         }
         lua_pop(L, 1);
 
+        lua_getfield(L, 2, "detail");
+        if (lua_type(L, -1) == LUA_TSTRING) dna.detail = eng_human_detail_from_str(lua_tostring(L, -1));
+        else if (lua_type(L, -1) == LUA_TNUMBER) dna.detail = (eng_human_detail_t)lua_tointeger(L, -1);
+        lua_pop(L, 1);
+
         lua_getfield(L, 2, "archetype");
         if (lua_type(L, -1) == LUA_TSTRING) dna.archetype = eng_human_archetype_from_str(lua_tostring(L, -1));
         lua_pop(L, 1);
@@ -3488,6 +3493,7 @@ static int l_gen_human(lua_State *L) {
 
         lua_getfield(L, 2, "skin_color");   if (lua_istable(L, -1)) dna.skin_rgb   = opt_tbl_v3(L, lua_gettop(L), dna.skin_rgb);   lua_pop(L, 1);
         lua_getfield(L, 2, "hair_color");   if (lua_istable(L, -1)) dna.hair_rgb   = opt_tbl_v3(L, lua_gettop(L), dna.hair_rgb);   lua_pop(L, 1);
+        lua_getfield(L, 2, "eye_color");    if (lua_istable(L, -1)) dna.eye_rgb    = opt_tbl_v3(L, lua_gettop(L), dna.eye_rgb);    lua_pop(L, 1);
         lua_getfield(L, 2, "top_color");    if (lua_istable(L, -1)) dna.top_rgb    = opt_tbl_v3(L, lua_gettop(L), dna.top_rgb);    lua_pop(L, 1);
         lua_getfield(L, 2, "bottom_color"); if (lua_istable(L, -1)) dna.bottom_rgb = opt_tbl_v3(L, lua_gettop(L), dna.bottom_rgb); lua_pop(L, 1);
         lua_getfield(L, 2, "accent_color"); if (lua_istable(L, -1)) dna.accent_rgb = opt_tbl_v3(L, lua_gettop(L), dna.accent_rgb); lua_pop(L, 1);
@@ -3528,6 +3534,8 @@ static int l_gen_human(lua_State *L) {
     lua_pushstring(L, ha.dna.name); lua_setfield(L, -2, "name");
     lua_pushstring(L, ha.dna.role); lua_setfield(L, -2, "role");
     lua_pushstring(L, eng_human_style_name(ha.dna.style)); lua_setfield(L, -2, "style");
+    lua_pushstring(L, eng_human_detail_name(ha.dna.detail)); lua_setfield(L, -2, "detail");
+    lua_pushinteger(L, (lua_Integer)(ha.mesh.idx_count / 3u)); lua_setfield(L, -2, "triangles");
     lua_pushnumber(L, ha.dna.height_m); lua_setfield(L, -2, "height");
     lua_pushstring(L, ha.dna.hair); lua_setfield(L, -2, "hair");
     lua_pushstring(L, ha.dna.top); lua_setfield(L, -2, "top");
