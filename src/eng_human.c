@@ -680,6 +680,16 @@ static void push_front_tri(eng_mesh_data_t *md, uint32_t ia, uint32_t ib, uint32
     else           hmesh_push_tri(md, ia, ib, ic);
 }
 
+/* Guarantee outward CCW winding aligned with a 3D reference normal (for overhanging nose/lip/eyelid surfaces) */
+static void push_oriented_tri(eng_mesh_data_t *md, uint32_t ia, uint32_t ib, uint32_t ic, eng_vec3_t n_ref) {
+    eng_vec3_t a = eng_v3(md->verts[ia].pos[0], md->verts[ia].pos[1], md->verts[ia].pos[2]);
+    eng_vec3_t b = eng_v3(md->verts[ib].pos[0], md->verts[ib].pos[1], md->verts[ib].pos[2]);
+    eng_vec3_t c = eng_v3(md->verts[ic].pos[0], md->verts[ic].pos[1], md->verts[ic].pos[2]);
+    eng_vec3_t fn = eng_v3_cross(eng_v3_sub(b, a), eng_v3_sub(c, a));
+    if (eng_v3_dot(fn, n_ref) < 0.0f) hmesh_push_tri(md, ia, ic, ib);
+    else                              hmesh_push_tri(md, ia, ib, ic);
+}
+
 /* Sculpted C-cup ear with outer helix rim, recessed concha bowl, tragus & earlobe (detail >= 3) */
 static void append_helical_ear(const hbuild_ctx_t *ctx, eng_vec3_t base_c, float sgn,
                                float ew, float eh, float hr, eng_vec4_t skin_vc, float su, float sv) {
@@ -783,8 +793,8 @@ static void append_sculpted_head(const hbuild_ctx_t *ctx, const eng_human_dna_t 
     };
     float brow_p = 0.035f * fmaxf(brow, 0.0f) * (1.0f - 0.65f * fem);
     float zf_c[9] = {
-        hc.z - cr_d * (0.81f + 0.05f * chin),
-        hc.z - cr_d * (0.85f + 0.03f * chin),
+        hc.z - cr_d * (0.85f + 0.05f * chin),
+        hc.z - cr_d * (0.87f + 0.03f * chin),
         hc.z - cr_d * 0.90f,
         hc.z - cr_d * 0.92f,
         hc.z - cr_d * 0.91f,
@@ -848,10 +858,11 @@ static void append_sculpted_head(const hbuild_ctx_t *ctx, const eng_human_dna_t 
     for (int i = 0; i <= sl; i++) angs[i] = ((float)i / (float)sl - 0.5f) * 2.0f * ENG_HUMAN_PI;
 
     float sq_front = angular ? 0.22f : (anime ? 0.06f : (0.14f - 0.06f * fem));
-    float orb_depth = anime ? 0.0f : ((ctx->detail >= 3 ? 0.028f : 0.022f) * (1.0f - 0.45f * fem));
-    float hi_sculpt = (!anime && ctx->detail >= 3 && ctx->shade_mode != HSHADE_FLAT)
-                    ? (0.55f + 0.225f * (float)(ctx->detail - 3)) : 0.0f;
+    float orb_depth = anime ? 0.018f : ((ctx->detail >= 2 ? 0.095f : 0.068f) * (1.0f - 0.16f * fem));
+    float hi_sculpt = (!anime && ctx->shade_mode != HSHADE_FLAT)
+                    ? eng_clampf(0.50f + 0.10f * (float)ctx->detail, 0.50f, 1.0f) : 0.0f;
     float age_fold = eng_clampf((dna->age_years - 24.0f) / 50.0f, 0.0f, 1.0f);
+    float sock_ao[64][65];
 
     for (int r = 0; r < count; r++) {
         float rf = (float)r / (float)(count - 1);
@@ -864,33 +875,47 @@ static void append_sculpted_head(const hbuild_ctx_t *ctx, const eng_human_dna_t 
             float py = eng_lerpf(yf[r], yb[r], t_fb * t_fb * (3.0f - 2.0f * t_fb));
             float sq = 1.0f + ((ca > 0.0f) ? sq_front : 0.06f) * fabsf(s * ca) * (1.0f - 0.5f * rf);
             eng_vec3_t p = eng_v3(hc.x + s * rx[r] * sq, py, z_mid - ca * rz * sq);
+            float s_ao = 1.0f;
             if (ca > 0.20f) {
                 float yn = (py - hc.y) / fmaxf(hr, 0.02f);
                 float aa = fabsf(a);
                 if (orb_depth > 0.001f) {
-                    float sock = expf(-((aa - 0.40f) * (aa - 0.40f) * 10.0f + (yn + 0.02f) * (yn + 0.02f) * 18.0f));
+                    /* Deep elliptical orbital socket cavity aligned to eyeball centers (+/-X) */
+                    float sock = expf(-((aa - 0.38f) * (aa - 0.38f) * 15.0f + (yn + 0.02f) * (yn + 0.02f) * 24.0f));
                     p.z += hr * orb_depth * sock;
+                    s_ao -= 0.10f * sock;
                 }
                 if (hi_sculpt > 0.0f) {
-                    /* Subtle malar cheekbone highlight, supraorbital arch, philtrum & mentolabial chin cushion */
-                    float malar = expf(-((aa - 0.62f) * (aa - 0.62f) * 14.0f + (yn + 0.16f) * (yn + 0.16f) * 26.0f));
-                    float supra = expf(-((aa - 0.36f) * (aa - 0.36f) * 14.0f + (yn - 0.12f) * (yn - 0.12f) * 44.0f)) * (1.0f - 0.5f * fem);
-                    float mento = expf(-(aa * aa * 18.0f + (yn + 0.56f) * (yn + 0.56f) * 65.0f));
-                    float chin_pad = expf(-(aa * aa * 16.0f + (yn + 0.70f) * (yn + 0.70f) * 42.0f));
-                    float phil_g = expf(-(aa * aa * 85.0f + (yn + 0.33f) * (yn + 0.33f) * 85.0f));
-                    float phil_r = expf(-((aa - 0.075f) * (aa - 0.075f) * 220.0f + (yn + 0.33f) * (yn + 0.33f) * 85.0f));
+                    /* True 3D cranial landmarks: brow ridge, glabella/nasion, cheekbones, buccal hollow,
+                       maxilla muzzle barrel, recessed oral cleft, philtrum, mentolabial hollow & chin pad */
+                    float malar = expf(-((aa - 0.56f) * (aa - 0.56f) * 11.0f + (yn + 0.18f) * (yn + 0.18f) * 22.0f));
+                    float buccal = expf(-((aa - 0.54f) * (aa - 0.54f) * 12.0f + (yn + 0.42f) * (yn + 0.42f) * 22.0f)) * (1.0f - 0.65f * dna->fat);
+                    float supra = expf(-((aa - 0.34f) * (aa - 0.34f) * 12.0f + (yn - 0.16f) * (yn - 0.16f) * 36.0f)) * (1.0f - 0.35f * fem + 0.25f * fmaxf(brow, 0.0f));
+                    float glab  = expf(-(aa * aa * 32.0f + (yn - 0.14f) * (yn - 0.14f) * 44.0f)) * (1.0f - 0.35f * fem);
+                    float nasion = expf(-(aa * aa * 48.0f + (yn - 0.02f) * (yn - 0.02f) * 65.0f));
+                    float muzzle = expf(-(aa * aa * 7.5f + (yn + 0.41f) * (yn + 0.41f) * 18.0f));
+                    float oral_c = expf(-(aa * aa * 28.0f + (yn + 0.42f) * (yn + 0.42f) * 125.0f));
+                    float mento  = expf(-(aa * aa * 16.0f + (yn + 0.57f) * (yn + 0.57f) * 62.0f));
+                    float chin_pad = expf(-(aa * aa * 14.0f + (yn + 0.71f) * (yn + 0.71f) * 40.0f));
+                    float phil_g = expf(-(aa * aa * 90.0f + (yn + 0.31f) * (yn + 0.31f) * 85.0f));
+                    float phil_r = expf(-((aa - 0.072f) * (aa - 0.072f) * 220.0f + (yn + 0.31f) * (yn + 0.31f) * 85.0f));
                     float nlf_line = aa - (0.24f + 0.45f * fmaxf(-yn - 0.20f, 0.0f));
                     float nlf = (yn < -0.18f && yn > -0.52f)
-                              ? expf(-(nlf_line * nlf_line * 95.0f + (yn + 0.35f) * (yn + 0.35f) * 28.0f)) * (0.20f + 0.80f * age_fold)
+                              ? expf(-(nlf_line * nlf_line * 95.0f + (yn + 0.35f) * (yn + 0.35f) * 28.0f)) * (0.18f + 0.82f * age_fold)
                               : 0.0f;
-                    p.x += (s >= 0.0f ? 1.0f : -1.0f) * hr * 0.016f * malar * hi_sculpt;
-                    p.z -= hr * hi_sculpt * (0.014f * malar + 0.012f * supra + 0.014f * chin_pad + 0.007f * phil_r
-                                             - 0.012f * mento - 0.006f * phil_g - 0.010f * nlf);
+                    p.x += (s >= 0.0f ? 1.0f : -1.0f) * hr * (0.014f * malar - 0.010f * buccal) * hi_sculpt;
+                    p.z -= hr * hi_sculpt * (0.026f * malar + 0.042f * supra + 0.022f * glab + 0.038f * muzzle
+                                             + 0.048f * chin_pad + 0.014f * phil_r
+                                             - 0.014f * buccal - 0.022f * nasion - 0.026f * oral_c
+                                             - 0.030f * mento - 0.012f * phil_g - 0.012f * nlf);
+                    s_ao -= 0.08f * mento + 0.09f * oral_c + 0.04f * nlf;
                 }
             }
             hs_out->pts[r][i] = p;
+            sock_ao[r][i] = eng_clampf(s_ao, 0.78f, 1.0f);
         }
         hs_out->pts[r][sl] = hs_out->pts[r][0];
+        sock_ao[r][sl] = sock_ao[r][0];
     }
     hs_out->rings   = count;
     hs_out->slices  = sl;
@@ -935,17 +960,16 @@ static void append_sculpted_head(const hbuild_ctx_t *ctx, const eng_human_dna_t 
                 float a = angs[i < sl ? i : 0];
                 n = eng_v3_norm(eng_v3_len(n) > 1e-5f ? n : eng_v3(sinf(a), 0.0f, -cosf(a)));
                 float ca = cosf(a);
-                if (ca > 0.15f) {
-                    /* Preserve true sculptural micro-relief on sculpted..near_realistic while keeping anime/female flattering */
-                    float sf_base = (ctx->detail >= 3 && !anime) ? (0.08f + 0.12f * fem) : (anime ? 0.55f : (0.18f + 0.24f * fem));
-                    float sf = sf_base * ca;
+                if (ca > 0.15f && (anime || ctx->detail < 2)) {
+                    /* Preserve 100% true 3D geometric face normals on high..near_realistic; light soften only on anime/low */
+                    float sf = (anime ? 0.38f : 0.06f) * ca;
                     n = eng_v3_norm(eng_v3_lerp(n, eng_v3(sinf(a) * 0.38f, n.y * 0.45f, -0.92f), sf));
                 }
                 float w_jaw = (rf < 0.24f && ca > 0.0f) ? (ca * (1.0f - rf / 0.24f) * 0.85f) : 0.0f;
                 uint8_t b0 = (w_jaw > 0.05f) ? HB_JAW : HB_HEAD;
                 float w0   = (w_jaw > 0.05f) ? w_jaw : 1.0f;
                 float u = eng_lerpf(u_lo, u_hi, (float)i / (float)sl);
-                float ao = (rf < 0.10f) ? 0.93f : 1.0f;
+                float ao = ((rf < 0.10f) ? 0.93f : 1.0f) * sock_ao[r][i];
                 hmesh_push_v(ctx->md, hs_out->pts[r][i], n, u, v_uv, shade_col(ctx, rcol, hs_out->pts[r][i], n, ao),
                              b0, HB_HEAD, w0);
             }
@@ -1034,9 +1058,9 @@ static void append_curved_tube(const hbuild_ctx_t *ctx, const eng_vec3_t *pts, c
     }
 }
 
-/* Warm, naturally lit 3D sculpted nose welded directly onto head_surf_t (continuous alar/nostril sculpt on detail >= 3!) */
+/* True 3D sculpted polygon nose welded onto head_surf_t: dorsal bridge, tip dome, flared alae, underside & recessed nostrils */
 static float append_sculpted_nose(const hbuild_ctx_t *ctx, const eng_human_dna_t *dna,
-                                  const head_surf_t *hs, float c_amp, float ey, float eh) {
+                                  const head_surf_t *hs, float c_amp, float ey) {
     bool anime = (dna->style == ENG_HUMAN_ANIME_CEL || dna->style == ENG_HUMAN_CHIBI_TACTICS);
     bool chibi = (dna->style == ENG_HUMAN_CHIBI_TACTICS);
     float fem  = eng_clampf(dna->sex_bias, 0.0f, 1.0f);
@@ -1045,48 +1069,71 @@ static float append_sculpted_nose(const hbuild_ctx_t *ctx, const eng_human_dna_t
     float hr   = hs->hr;
     eng_vec3_t hc = hs->hc;
 
-    float proj   = hr * (chibi ? 0.075f : (anime ? 0.095f : eng_clampf(0.15f + 0.09f * nlen - 0.025f * fem, 0.09f, 0.34f)));
-    float nw     = hs->cr_w * (anime ? 0.075f : eng_clampf(0.135f + 0.045f * nwid - 0.020f * fem, 0.095f, 0.23f));
-    float tip_y  = ey - hr * (chibi ? 0.14f : (anime ? 0.17f : eng_clampf(0.20f + 0.05f * nlen - 0.02f * fem, 0.15f, 0.29f)));
-    float root_y = ey + eh * 0.25f;
-    float mid_y  = eng_lerpf(root_y, tip_y, 0.55f);
-    float base_y = tip_y - hr * (anime ? 0.042f : 0.062f);
+    float proj   = hr * (chibi ? 0.085f : (anime ? 0.105f : eng_clampf(0.160f + 0.042f * nlen - 0.028f * fem, 0.118f, 0.245f)));
+    float nw     = hs->cr_w * (anime ? 0.115f : eng_clampf(0.215f + 0.042f * nwid - 0.025f * fem, 0.170f, 0.285f));
+    float tip_y  = ey - hr * (chibi ? 0.15f : (anime ? 0.18f : eng_clampf(0.235f + 0.035f * nlen - 0.015f * fem, 0.190f, 0.295f)));
+    float root_y = ey + hr * (anime ? 0.055f : 0.095f);
+    float mid_y  = eng_lerpf(root_y, tip_y, 0.54f);
+    float base_y = tip_y - hr * (anime ? 0.042f : 0.058f);
 
-    if (ctx->detail >= 3 && !anime && ctx->shade_mode != HSHADE_FLAT) {
-        /* Continuous parametric anatomical nose: dorsal bridge, tip dome, flared alae, columella & recessed nostrils */
-        int nu = (ctx->detail >= 5) ? 16 : 12;
-        int nv = (ctx->detail >= 5) ? 14 : 10;
+    if (ctx->shade_mode != HSHADE_FLAT) {
+        /* Continuous parametric 3D nose loft across all smooth tiers (6x6 on low -> 16x14 on near_realistic) */
+        static const int k_nu[6] = { 6, 8, 10, 12, 14, 16 };
+        static const int k_nv[6] = { 6, 8, 10, 10, 12, 14 };
+        int di = ctx->detail < 0 ? 0 : (ctx->detail > 5 ? 5 : ctx->detail);
+        int nu = k_nu[di], nv = k_nv[di];
         eng_vec3_t grid[16][18];
+        eng_vec3_t gnrm[16][18];
         float ao_g[16][18];
         eng_vec4_t skin_vc = ctx->use_atlas ? (eng_vec4_t){1, 1, 1, 1} : (eng_vec4_t){dna->skin_rgb.x, dna->skin_rgb.y, dna->skin_rgb.z, 1.0f};
-        float hump = (nlen > 0.20f) ? 0.14f * nlen : 0.0f;
+        if (c_amp > 0.45f && !anime && !ctx->use_atlas) {
+            skin_vc.x = eng_clampf(skin_vc.x * 1.05f, 0.0f, 1.0f); skin_vc.y *= 0.92f; skin_vc.z *= 0.90f;
+        }
+        float hump = (nlen > 0.18f && !anime) ? 0.09f * nlen : (-0.06f * fem);
+        float y_b0 = tip_y + hr * 0.044f;
 
         for (int iv = 0; iv <= nv; iv++) {
-            float tv = (float)iv / (float)nv; /* 0 = root, 0.76 = tip peak, 1.0 = columella/alar base */
-            float py = (tv <= 0.78f) ? eng_lerpf(root_y, tip_y, tv / 0.78f)
-                                     : eng_lerpf(tip_y, base_y, (tv - 0.78f) / 0.22f);
-            float w_prof = (tv < 0.65f) ? eng_lerpf(0.46f, 0.62f, tv / 0.65f)
-                         : (tv < 0.88f) ? eng_lerpf(0.62f, 1.08f, (tv - 0.65f) / 0.23f)
-                                        : eng_lerpf(1.08f, 0.72f, (tv - 0.88f) / 0.12f);
-            float d_prof = (tv <= 0.78f)
-                         ? (sinf((tv / 0.78f) * ENG_HUMAN_PI * 0.5f) + hump * sinf((tv / 0.78f) * ENG_HUMAN_PI))
-                         : cosf(((tv - 0.78f) / 0.22f) * ENG_HUMAN_PI * 0.5f);
+            float tv = (float)iv / (float)nv; /* 0 = flush glabella/nasion, 0.62 = supratip, 0.78 = soft lobule apex, 1.0 = columella weld */
+            float py, d_prof;
+            if (tv <= 0.62f) {
+                float s = tv / 0.62f;
+                float ss = s * s * (3.0f - 2.0f * s);
+                py = eng_lerpf(root_y, y_b0, s);
+                d_prof = eng_lerpf(s, ss, 0.35f) * 0.85f + hump * sinf(s * ENG_HUMAN_PI);
+            } else {
+                /* C1 cubic Bezier rounding gently over a circular bulbous nasal tip down into the columella */
+                float t = (tv - 0.62f) / 0.38f;
+                float it = 1.0f - t;
+                float b0 = it * it * it, b1 = 3.0f * it * it * t, b2 = 3.0f * it * t * t, b3 = t * t * t;
+                py     = b0 * y_b0 + b1 * (tip_y - hr * 0.010f) + b2 * (base_y - hr * 0.004f) + b3 * base_y;
+                d_prof = b0 * 0.85f + b1 * 0.99f + b2 * 0.64f + b3 * 0.0f;
+            }
+            float w_prof = (tv < 0.45f) ? eng_lerpf(0.66f, 0.58f, tv / 0.45f)
+                         : (tv < 0.80f) ? eng_lerpf(0.58f, 1.12f, (tv - 0.45f) / 0.35f)
+                                        : eng_lerpf(1.12f, 0.84f, (tv - 0.80f) / 0.20f);
+            float tv_tip = eng_clampf((tv - 0.35f) / 0.45f, 0.0f, 1.0f);
             for (int iu = 0; iu <= nu; iu++) {
                 float u = ((float)iu / (float)nu) * 2.0f - 1.0f;
                 float au = fabsf(u);
                 float px = hc.x + u * nw * w_prof;
                 float z_surf = head_front_z(hs, px, py);
-                /* Smooth C1 bell falloff to 0 at |u|=1, v=0, v=1 -> 100% seamless cheek/philtrum weld! */
-                float u_bell = fmaxf(0.0f, 1.0f - u * u);
-                u_bell = u_bell * u_bell * (3.0f - 2.0f * u_bell);
-                float v_bell = (tv < 0.12f) ? (tv / 0.12f) : (tv > 0.94f ? (1.0f - tv) / 0.06f : 1.0f);
-                /* Flared nostril wings (alae) + subtle alar crease + recessed nostril cavities underneath */
-                float alar = expf(-((au - 0.64f) * (au - 0.64f) * 22.0f + (tv - 0.82f) * (tv - 0.82f) * 48.0f));
-                float nost = (tv > 0.80f) ? expf(-((au - 0.44f) * (au - 0.44f) * 45.0f + (tv - 0.89f) * (tv - 0.89f) * 140.0f)) : 0.0f;
-                float dz = proj * (d_prof * u_bell + 0.24f * alar * (1.0f - au * 0.5f)) * v_bell;
-                float dy_n = nost * hr * 0.012f;
-                grid[iv][iu] = eng_v3(px, py + dy_n, z_surf - dz + nost * proj * 0.22f - 0.0015f * hr);
-                ao_g[iv][iu] = 1.0f - 0.68f * nost - 0.06f * (tv > 0.78f ? (tv - 0.78f) * 3.0f : 0.0f);
+                /* C1 tangent-continuous cos^2 cheek weld (zero hard vertical wall at |u|=1) + rounded bridge & 3D alar wings */
+                float c_u = cosf(u * ENG_HUMAN_PI * 0.5f);
+                float u_bell = c_u * c_u;
+                float u_ridge = eng_lerpf(u_bell * (0.65f + 0.35f * c_u), u_bell, tv_tip);
+                float v_bell = (tv < 0.14f) ? (sinf((tv / 0.14f) * ENG_HUMAN_PI * 0.5f))
+                             : (tv > 0.92f ? sinf(((1.0f - tv) / 0.08f) * ENG_HUMAN_PI * 0.5f) : 1.0f);
+                float tip_b = expf(-(u * u * 3.8f + (tv - 0.75f) * (tv - 0.75f) * 34.0f)) * (anime ? 0.04f : 0.10f);
+                float alar  = anime ? 0.0f : expf(-((au - 0.56f) * (au - 0.56f) * 14.0f + (tv - 0.82f) * (tv - 0.82f) * 32.0f)) * u_bell;
+                float crease = anime ? 0.0f : expf(-((au - 0.39f) * (au - 0.39f) * 65.0f + (tv - 0.79f) * (tv - 0.79f) * 48.0f));
+                /* Recessed 3D nostril pockets tucked cleanly on the underside (tv > 0.84) */
+                float nost = (!anime && tv > 0.84f)
+                           ? expf(-((au - 0.38f) * (au - 0.38f) * 48.0f + (tv - 0.91f) * (tv - 0.91f) * 160.0f)) : 0.0f;
+                float dz = proj * (d_prof * u_ridge + tip_b * u_bell + 0.58f * alar - 0.05f * crease) * v_bell;
+                float dy_n = nost * hr * 0.016f;
+                float z_weld = (au > 0.99f || tv < 0.01f || tv > 0.99f) ? (0.002f * hr) : 0.0f;
+                grid[iv][iu] = eng_v3(px, py + dy_n, z_surf - dz + nost * proj * 0.28f + z_weld);
+                ao_g[iv][iu] = eng_clampf(1.0f - 0.48f * nost - 0.07f * crease - (tv > 0.80f ? 0.08f * (tv - 0.80f) / 0.20f : 0.0f), 0.46f, 1.0f);
             }
         }
         uint32_t vbase = (uint32_t)ctx->md->vert_count;
@@ -1099,11 +1146,12 @@ static float append_sculpted_nose(const hbuild_ctx_t *ctx, const eng_human_dna_t
                 float u = ((float)iu / (float)nu) * 2.0f - 1.0f;
                 eng_vec3_t du = eng_v3_sub(grid[iv][un], grid[iv][up]);
                 eng_vec3_t dv = eng_v3_sub(grid[vn][iu], grid[vp][iu]);
+                /* True 3D geometric normals (+X right, -Y underside, -Z bridge) with zero flattening! */
                 eng_vec3_t n = eng_v3_cross(du, dv);
-                n = eng_v3_norm(eng_v3_len(n) > 1e-7f ? n : eng_v3(u * 0.35f, 0.0f, -0.94f));
-                if (n.z > -0.15f) n = eng_v3_norm(eng_v3(n.x, n.y, -0.35f));
+                n = eng_v3_norm(eng_v3_len(n) > 1e-7f ? n : eng_v3(u * 0.65f, tv > 0.80f ? -0.75f : 0.0f, -0.70f));
+                gnrm[iv][iu] = n;
                 float u_uv = ctx->use_atlas ? (0.25f + u * 0.055f) : 0.96f;
-                float v_uv = ctx->use_atlas ? (0.22f + tv * 0.09f) : 0.96f;
+                float v_uv = ctx->use_atlas ? (0.23f + tv * 0.11f) : 0.96f;
                 hmesh_push_v(ctx->md, grid[iv][iu], n, u_uv, v_uv, shade_col(ctx, skin_vc, grid[iv][iu], n, ao_g[iv][iu]), HB_HEAD, HB_HEAD, 1.0f);
             }
         }
@@ -1111,76 +1159,80 @@ static float append_sculpted_nose(const hbuild_ctx_t *ctx, const eng_human_dna_t
             for (int iu = 0; iu < nu; iu++) {
                 uint32_t a = vbase + (uint32_t)(iv * stride + iu);
                 uint32_t b = vbase + (uint32_t)((iv + 1) * stride + iu);
-                push_front_tri(ctx->md, a, b, a + 1u);
-                push_front_tri(ctx->md, a + 1u, b, b + 1u);
+                eng_vec3_t nr = eng_v3_norm(eng_v3_add(eng_v3_add(gnrm[iv][iu], gnrm[iv + 1][iu]),
+                                                       eng_v3_add(gnrm[iv][iu + 1], gnrm[iv + 1][iu + 1])));
+                push_oriented_tri(ctx->md, a, b, a + 1u, nr);
+                push_oriented_tri(ctx->md, a + 1u, b, b + 1u, nr);
             }
         }
         return base_y;
     }
 
+    /* Crisp faceted 3D prism nose for HSHADE_FLAT (faceted_crystal) */
     eng_vec4_t skin = {dna->skin_rgb.x, dna->skin_rgb.y, dna->skin_rgb.z, 1.0f};
-    if (c_amp > 0.45f && !anime) {
-        skin.x = eng_clampf(skin.x * 1.05f, 0.0f, 1.0f); skin.y *= 0.91f; skin.z *= 0.89f;
-    }
-    /* Warm subsurface-scattered flesh tones — never dark grey! */
-    eng_vec4_t tip_c  = {eng_clampf(skin.x * 1.04f, 0.0f, 1.0f), eng_clampf(skin.y * 0.99f, 0.0f, 1.0f), eng_clampf(skin.z * 0.98f, 0.0f, 1.0f), 1.0f};
-    eng_vec4_t side_c = {skin.x * 0.95f, skin.y * 0.91f, skin.z * 0.90f, 1.0f};
-    eng_vec4_t und_c  = {skin.x * (anime ? 0.93f : 0.90f), skin.y * (anime ? 0.87f : 0.82f), skin.z * (anime ? 0.86f : 0.81f), 1.0f};
+    eng_vec4_t tip_c  = {eng_clampf(skin.x * 1.05f, 0.0f, 1.0f), eng_clampf(skin.y * 1.02f, 0.0f, 1.0f), eng_clampf(skin.z * 1.02f, 0.0f, 1.0f), 1.0f};
+    eng_vec4_t side_c = {skin.x * 0.90f, skin.y * 0.87f, skin.z * 0.88f, 1.0f};
+    eng_vec4_t und_c  = {skin.x * 0.78f, skin.y * 0.74f, skin.z * 0.76f, 1.0f};
 
-    float pad = 0.003f * hr;
-    eng_vec3_t v_root = eng_v3(hc.x, root_y, head_front_z(hs, hc.x, root_y) - pad - proj * 0.08f);
-    eng_vec3_t v_rl   = eng_v3(hc.x - nw * 0.48f, root_y - hr * 0.02f, head_front_z(hs, hc.x - nw * 0.48f, root_y - hr * 0.02f) + pad);
-    eng_vec3_t v_rr   = eng_v3(hc.x + nw * 0.48f, root_y - hr * 0.02f, head_front_z(hs, hc.x + nw * 0.48f, root_y - hr * 0.02f) + pad);
-    float hump = (nlen > 0.25f && !anime) ? 0.62f : 0.52f;
-    eng_vec3_t v_mid  = eng_v3(hc.x, mid_y, head_front_z(hs, hc.x, mid_y) - proj * hump);
+    float pad = 0.002f * hr;
+    eng_vec3_t v_root = eng_v3(hc.x, root_y, head_front_z(hs, hc.x, root_y) - pad - proj * 0.14f);
+    eng_vec3_t v_rl   = eng_v3(hc.x - nw * 0.50f, root_y - hr * 0.02f, head_front_z(hs, hc.x - nw * 0.50f, root_y - hr * 0.02f) + pad);
+    eng_vec3_t v_rr   = eng_v3(hc.x + nw * 0.50f, root_y - hr * 0.02f, head_front_z(hs, hc.x + nw * 0.50f, root_y - hr * 0.02f) + pad);
+    eng_vec3_t v_mid  = eng_v3(hc.x, mid_y, head_front_z(hs, hc.x, mid_y) - proj * 0.58f);
     eng_vec3_t v_tip  = eng_v3(hc.x, tip_y, head_front_z(hs, hc.x, tip_y) - proj);
-    eng_vec3_t v_tipl = eng_v3(hc.x - nw * 0.36f, tip_y - hr * 0.01f, head_front_z(hs, hc.x, tip_y) - proj * 0.80f);
-    eng_vec3_t v_tipr = eng_v3(hc.x + nw * 0.36f, tip_y - hr * 0.01f, head_front_z(hs, hc.x, tip_y) - proj * 0.80f);
-    eng_vec3_t v_wl   = eng_v3(hc.x - nw, tip_y - hr * 0.038f, head_front_z(hs, hc.x - nw, tip_y - hr * 0.038f) + pad);
-    eng_vec3_t v_wr   = eng_v3(hc.x + nw, tip_y - hr * 0.038f, head_front_z(hs, hc.x + nw, tip_y - hr * 0.038f) + pad);
+    eng_vec3_t v_tipl = eng_v3(hc.x - nw * 0.38f, tip_y - hr * 0.01f, head_front_z(hs, hc.x, tip_y) - proj * 0.76f);
+    eng_vec3_t v_tipr = eng_v3(hc.x + nw * 0.38f, tip_y - hr * 0.01f, head_front_z(hs, hc.x, tip_y) - proj * 0.76f);
+    eng_vec3_t v_wl   = eng_v3(hc.x - nw, tip_y - hr * 0.042f, head_front_z(hs, hc.x - nw, tip_y - hr * 0.042f) + pad);
+    eng_vec3_t v_wr   = eng_v3(hc.x + nw, tip_y - hr * 0.042f, head_front_z(hs, hc.x + nw, tip_y - hr * 0.042f) + pad);
     eng_vec3_t v_base = eng_v3(hc.x, base_y, head_front_z(hs, hc.x, base_y) + pad);
 
-    float snx = anime ? 0.18f : (0.42f - 0.14f * fem);
-    eng_vec3_t n_fwd = eng_v3_norm(eng_v3(0.0f, 0.12f, -0.99f));
-    eng_vec3_t n_sl  = eng_v3_norm(eng_v3(-snx, 0.06f, -0.90f));
-    eng_vec3_t n_sr  = eng_v3_norm(eng_v3( snx, 0.06f, -0.90f));
-    eng_vec3_t n_und = eng_v3_norm(eng_v3(0.0f, anime ? -0.14f : -0.26f, -0.96f));
+    eng_vec3_t n_fwd = eng_v3_norm(eng_v3(0.0f, 0.14f, -0.99f));
+    eng_vec3_t n_sl  = eng_v3_norm(eng_v3(-0.76f, 0.08f, -0.64f));
+    eng_vec3_t n_sr  = eng_v3_norm(eng_v3( 0.76f, 0.08f, -0.64f));
+    eng_vec3_t n_und = eng_v3_norm(eng_v3(0.0f, -0.84f, -0.54f));
 
     uint32_t i_rt = hmesh_push_v(ctx->md, v_root, n_fwd, 0.96f, 0.96f, shade_col(ctx, skin,  v_root, n_fwd, 1.0f),  HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t i_rl = hmesh_push_v(ctx->md, v_rl,   n_sl,  0.96f, 0.96f, shade_col(ctx, side_c, v_rl,  n_sl,  0.99f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t i_rr = hmesh_push_v(ctx->md, v_rr,   n_sr,  0.96f, 0.96f, shade_col(ctx, side_c, v_rr,  n_sr,  0.99f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t i_rl = hmesh_push_v(ctx->md, v_rl,   n_sl,  0.96f, 0.96f, shade_col(ctx, side_c, v_rl,  n_sl,  0.98f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t i_rr = hmesh_push_v(ctx->md, v_rr,   n_sr,  0.96f, 0.96f, shade_col(ctx, side_c, v_rr,  n_sr,  0.98f), HB_HEAD, HB_HEAD, 1.0f);
     uint32_t i_md = hmesh_push_v(ctx->md, v_mid,  n_fwd, 0.96f, 0.96f, shade_col(ctx, tip_c, v_mid,  n_fwd, 1.02f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t i_tp = hmesh_push_v(ctx->md, v_tip,  n_fwd, 0.96f, 0.96f, shade_col(ctx, tip_c, v_tip,  n_fwd, 1.03f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t i_tp = hmesh_push_v(ctx->md, v_tip,  n_fwd, 0.96f, 0.96f, shade_col(ctx, tip_c, v_tip,  n_fwd, 1.04f), HB_HEAD, HB_HEAD, 1.0f);
     uint32_t i_tl = hmesh_push_v(ctx->md, v_tipl, n_sl,  0.96f, 0.96f, shade_col(ctx, tip_c, v_tipl, n_sl,  1.0f),  HB_HEAD, HB_HEAD, 1.0f);
     uint32_t i_tr = hmesh_push_v(ctx->md, v_tipr, n_sr,  0.96f, 0.96f, shade_col(ctx, tip_c, v_tipr, n_sr,  1.0f),  HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t i_wl = hmesh_push_v(ctx->md, v_wl,   n_sl,  0.96f, 0.96f, shade_col(ctx, side_c, v_wl,  n_sl,  0.98f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t i_wr = hmesh_push_v(ctx->md, v_wr,   n_sr,  0.96f, 0.96f, shade_col(ctx, side_c, v_wr,  n_sr,  0.98f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t u_tp = hmesh_push_v(ctx->md, v_tip,  n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_tip,  n_und, 0.97f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t u_tl = hmesh_push_v(ctx->md, v_tipl, n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_tipl, n_und, 0.96f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t u_tr = hmesh_push_v(ctx->md, v_tipr, n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_tipr, n_und, 0.96f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t u_wl = hmesh_push_v(ctx->md, v_wl,   n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_wl,   n_und, 0.95f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t u_wr = hmesh_push_v(ctx->md, v_wr,   n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_wr,   n_und, 0.95f), HB_HEAD, HB_HEAD, 1.0f);
-    uint32_t u_bs = hmesh_push_v(ctx->md, v_base, n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_base, n_und, 0.95f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t i_wl = hmesh_push_v(ctx->md, v_wl,   n_sl,  0.96f, 0.96f, shade_col(ctx, side_c, v_wl,  n_sl,  0.96f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t i_wr = hmesh_push_v(ctx->md, v_wr,   n_sr,  0.96f, 0.96f, shade_col(ctx, side_c, v_wr,  n_sr,  0.96f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t u_tp = hmesh_push_v(ctx->md, v_tip,  n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_tip,  n_und, 0.92f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t u_tl = hmesh_push_v(ctx->md, v_tipl, n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_tipl, n_und, 0.90f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t u_tr = hmesh_push_v(ctx->md, v_tipr, n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_tipr, n_und, 0.90f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t u_wl = hmesh_push_v(ctx->md, v_wl,   n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_wl,   n_und, 0.88f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t u_wr = hmesh_push_v(ctx->md, v_wr,   n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_wr,   n_und, 0.88f), HB_HEAD, HB_HEAD, 1.0f);
+    uint32_t u_bs = hmesh_push_v(ctx->md, v_base, n_und, 0.96f, 0.96f, shade_col(ctx, und_c, v_base, n_und, 0.86f), HB_HEAD, HB_HEAD, 1.0f);
 
-    push_front_tri(ctx->md, i_rt, i_rl, i_md);
-    push_front_tri(ctx->md, i_rt, i_md, i_rr);
-    push_front_tri(ctx->md, i_rl, i_tl, i_md);
-    push_front_tri(ctx->md, i_rr, i_md, i_tr);
-    push_front_tri(ctx->md, i_md, i_tl, i_tp);
-    push_front_tri(ctx->md, i_md, i_tp, i_tr);
-    push_front_tri(ctx->md, i_rl, i_wl, i_tl);
-    push_front_tri(ctx->md, i_rr, i_tr, i_wr);
-    push_front_tri(ctx->md, u_tp, u_tl, u_bs);
-    push_front_tri(ctx->md, u_tp, u_bs, u_tr);
-    push_front_tri(ctx->md, u_tl, u_wl, u_bs);
-    push_front_tri(ctx->md, u_tr, u_bs, u_wr);
+    push_oriented_tri(ctx->md, i_rt, i_rl, i_md, n_sl);
+    push_oriented_tri(ctx->md, i_rt, i_md, i_rr, n_sr);
+    push_oriented_tri(ctx->md, i_rl, i_tl, i_md, n_sl);
+    push_oriented_tri(ctx->md, i_rr, i_md, i_tr, n_sr);
+    push_oriented_tri(ctx->md, i_md, i_tl, i_tp, n_fwd);
+    push_oriented_tri(ctx->md, i_md, i_tp, i_tr, n_fwd);
+    push_oriented_tri(ctx->md, i_rl, i_wl, i_tl, n_sl);
+    push_oriented_tri(ctx->md, i_rr, i_tr, i_wr, n_sr);
+    push_oriented_tri(ctx->md, u_tp, u_tl, u_bs, n_und);
+    push_oriented_tri(ctx->md, u_tp, u_bs, u_tr, n_und);
+    push_oriented_tri(ctx->md, u_tl, u_wl, u_bs, n_und);
+    push_oriented_tri(ctx->md, u_tr, u_bs, u_wr, n_und);
     return base_y;
 }
 
+static float eye_sphere_z(float ex, float ey, float ez_c, float eye_r, float px, float py) {
+    float dx = px - ex, dy = py - ey;
+    float r2 = eye_r * eye_r - dx * dx - dy * dy;
+    return ez_c - sqrtf(fmaxf(r2, 1e-6f));
+}
+
 /* --------------------------------------------------------------------------
- * Surface-Conformal & 3D Corneal Facial Features (ALL 10 Styles x ALL 6 Tiers!)
- * Classical Thirds, Spherical Corneal Eyes + Radial-Stroma Iris + Caruncle +
- * Waterline + Eyelid Crease, Continuous Nose, 3D Rolled Cupid's-Bow Lips.
+ * True 3D Sculpted Facial Polygons (ALL 10 Styles x ALL 6 Tiers!)
+ * Recessed 3D Spherical Eyeballs + Corneal Dome + Volumetric Wrapping Upper &
+ * Lower Eyelid Hoods + Supratarsal Crease + 3D Curling Lashes + 3D Brow
+ * Ridges + Continuous 3D Nose + Volumetric Tubular Rolled Lips & Teeth.
  * -------------------------------------------------------------------------- */
 static void append_face_features(const hbuild_ctx_t *ctx, const eng_human_dna_t *dna,
                                  const head_surf_t *hs, float c_amp) {
@@ -1188,11 +1240,11 @@ static void append_face_features(const hbuild_ctx_t *ctx, const eng_human_dna_t 
     bool chibi = (dna->style == ENG_HUMAN_CHIBI_TACTICS);
     bool wood  = (dna->style == ENG_HUMAN_WOODEN_MANNEQUIN);
     bool noir  = (dna->style == ENG_HUMAN_NOIR_ANGULAR);
-    bool hi_eye = (ctx->detail >= 3 && !wood);
+    bool hi_eye = (ctx->detail >= 2 && !wood);
     float fem  = eng_clampf(dna->sex_bias, 0.0f, 1.0f);
     float brow = caric_amp(dna->brow_ridge, c_amp, 0.8f);
     float hr   = hs->hr;
-    float fw   = hs->cr_w; /* Anchor features to cranial sockets so cheek morphs never hammerhead-shift eyes! */
+    float fw   = hs->cr_w;
     eng_vec3_t hc = hs->hc;
 
     bool expr_smile = strcmp(dna->expression, "smile") == 0;
@@ -1201,307 +1253,322 @@ static void append_face_features(const hbuild_ctx_t *ctx, const eng_human_dna_t 
     bool expr_surp  = strcmp(dna->expression, "surprised") == 0;
     bool expr_weary = strcmp(dna->expression, "weary") == 0;
 
-    /* Base Z layer offsets strictly ahead of exact head triangle surface (1mm..4mm) */
-    float z_pad = (ctx->detail == 0 ? 0.016f : (ctx->detail >= 3 ? 0.005f : 0.008f)) * hr;
-    float z_l1 = z_pad + 0.008f * hr;
-    float z_l2 = z_pad + 0.015f * hr;
-    float z_l3 = z_pad + 0.022f * hr;
-    float z_l4 = z_pad + 0.029f * hr;
-
-    /* True Loomis Midpoint Eye Placement & Anatomical 5-Eye Canon on Sculpted..Near-Realistic Tiers */
-    bool real_eye = (hi_eye && !anime && dna->style != ENG_HUMAN_CARICATURE);
+    bool real_eye = (!anime && dna->style != ENG_HUMAN_CARICATURE);
     float ex_mag = fw * (chibi ? 0.42f : (anime ? 0.41f : (real_eye ? 0.375f : 0.39f)));
-    float ey     = hc.y - hr * (chibi ? 0.07f : (anime ? 0.05f : (0.01f + 0.02f * fem)));
-    float ew     = fw * (chibi ? 0.285f : (anime ? 0.265f : (real_eye ? (0.192f + 0.012f * fem) : (0.220f + 0.015f * fem))))
+    float ey     = hc.y - hr * (chibi ? 0.07f : (anime ? 0.05f : (0.015f + 0.018f * fem)));
+    float ew     = fw * (chibi ? 0.285f : (anime ? 0.265f : (real_eye ? (0.194f + 0.012f * fem) : (0.220f + 0.015f * fem))))
                  * eng_clampf(1.0f + (real_eye ? 0.08f : 0.12f) * dna->eye_size, 0.88f, 1.16f);
-    float open_k = expr_surp ? 1.24f : (expr_weary ? 0.74f : (expr_smile ? 0.92f : (expr_smirk ? 0.94f : 1.0f)));
-    float eh     = ew * (chibi ? 0.86f : (anime ? 0.78f : (real_eye ? (0.46f + 0.05f * fem) : (0.56f + 0.07f * fem)))) * open_k;
+    float open_k = expr_surp ? 1.32f : (expr_weary ? 0.72f : (expr_smile ? 0.88f : (expr_smirk ? 0.92f : 1.0f)));
+    float eh     = ew * (chibi ? 0.82f : (anime ? 0.74f : (real_eye ? (0.37f + 0.045f * fem) : (0.52f + 0.06f * fem)))) * open_k;
 
-    float gloss_uv = (hi_eye && ctx->use_atlas) ? 0.985f : 0.96f; /* glossy cornea/tear swatch on high-detail atlas */
+    float gloss_uv = (ctx->detail >= 2 && ctx->use_atlas) ? 0.985f : 0.96f;
     eng_vec4_t sclera_hi = wood ? (eng_vec4_t){0.74f, 0.58f, 0.40f, 1.0f}
                          : (noir ? (eng_vec4_t){0.90f, 0.91f, 0.94f, 1.0f}
                                  : (eng_vec4_t){0.97f, 0.96f, 0.95f, 1.0f});
-    eng_vec4_t sclera_sh = {sclera_hi.x * 0.76f, sclera_hi.y * 0.75f, sclera_hi.z * 0.79f, 1.0f};
     eng_vec4_t iris_base = wood ? (eng_vec4_t){0.38f, 0.24f, 0.13f, 1.0f}
                          : (noir ? (eng_vec4_t){0.20f, 0.23f, 0.28f, 1.0f}
                                  : (eng_vec4_t){eng_clampf(dna->eye_rgb.x * 0.90f + 0.04f, 0.06f, 0.84f),
                                                 eng_clampf(dna->eye_rgb.y * 0.90f + 0.04f, 0.06f, 0.84f),
                                                 eng_clampf(dna->eye_rgb.z * 0.90f + 0.04f, 0.06f, 0.84f), 1.0f});
-    eng_vec4_t pupil_c = wood ? (eng_vec4_t){0.18f, 0.10f, 0.05f, 1.0f} : (eng_vec4_t){0.03f, 0.03f, 0.05f, 1.0f};
+    eng_vec4_t pupil_c = wood ? (eng_vec4_t){0.18f, 0.10f, 0.05f, 1.0f} : (eng_vec4_t){0.025f, 0.025f, 0.04f, 1.0f};
     eng_vec4_t glint_c = wood ? (eng_vec4_t){0.92f, 0.80f, 0.62f, 1.0f} : (eng_vec4_t){1.00f, 1.00f, 1.00f, 1.0f};
-    eng_vec4_t lash_c  = wood ? (eng_vec4_t){0.30f, 0.18f, 0.10f, 1.0f} : (eng_vec4_t){0.06f, 0.05f, 0.07f, 1.0f};
+    eng_vec4_t lash_c  = wood ? (eng_vec4_t){0.30f, 0.18f, 0.10f, 1.0f} : (eng_vec4_t){0.05f, 0.04f, 0.06f, 1.0f};
     eng_vec4_t brow_c  = wood ? (eng_vec4_t){0.40f, 0.26f, 0.15f, 1.0f}
-                              : (eng_vec4_t){eng_lerpf(dna->hair_rgb.x, 0.15f, 0.30f),
-                                             eng_lerpf(dna->hair_rgb.y, 0.11f, 0.30f),
-                                             eng_lerpf(dna->hair_rgb.z, 0.09f, 0.30f), 1.0f};
+                              : (eng_vec4_t){eng_lerpf(dna->hair_rgb.x, 0.16f, 0.48f),
+                                             eng_lerpf(dna->hair_rgb.y, 0.12f, 0.48f),
+                                             eng_lerpf(dna->hair_rgb.z, 0.09f, 0.48f), 1.0f};
+    eng_vec4_t skin_vc = ctx->use_atlas ? (eng_vec4_t){1.0f, 1.0f, 1.0f, 1.0f}
+                                        : (eng_vec4_t){dna->skin_rgb.x, dna->skin_rgb.y, dna->skin_rgb.z, 1.0f};
+    eng_vec4_t tear_c  = {eng_lerpf(dna->skin_rgb.x, 0.86f, 0.42f), eng_lerpf(dna->skin_rgb.y, 0.50f, 0.42f), eng_lerpf(dna->skin_rgb.z, 0.50f, 0.42f), 1.0f};
 
-    /* 1. Warm Integrated 3D Nose */
-    float nose_base_y = append_sculpted_nose(ctx, dna, hs, c_amp, ey, eh);
+    /* 1. True 3D Sculpted Nose */
+    float nose_base_y = append_sculpted_nose(ctx, dna, hs, c_amp, ey);
 
-    /* 2. Left & Right Almond Eyes (Curved 3D Corneal Eyeball + Radial Stroma Iris + Caruncle + Tarsal Lid on detail >= 3) */
-    int n_eye = (ctx->detail == 0) ? 8 : (ctx->detail == 1 ? 12 : (ctx->detail == 2 ? 16 : (16 + (ctx->detail - 2) * 4)));
+    /* 2. True 3D Spherical Eyeballs Recessed in Sockets + Volumetric Wrapping Eyelids + 3D Lashes + 3D Brow Ridges */
+    static const int k_eseg[6] = { 10, 12, 16, 18, 20, 24 };
+    static const int k_lseg[6] = {  8, 10, 12, 16, 18, 22 };
+    int di = ctx->detail < 0 ? 0 : (ctx->detail > 5 ? 5 : ctx->detail);
+    int n_eu = k_eseg[di];
+    int n_eye = k_lseg[di];
+
     for (int side = -1; side <= 1; side += 2) {
         float sgn = (float)side;
         float ex = hc.x + sgn * ex_mag;
-        float tilt = (anime ? 0.05f : (0.025f + 0.035f * fem)) - (expr_weary ? 0.10f : 0.0f);
-        float low_k = expr_smile ? 0.64f : 0.78f;
-        eng_vec3_t enrm = eng_v3_norm(eng_v3(sgn * 0.14f, 0.04f, -0.98f));
+        float tilt = (anime ? 0.04f : (0.025f + 0.035f * fem)) - (expr_weary ? 0.09f : 0.0f);
+        float low_k = expr_smile ? 0.64f : 0.76f;
 
-        uint32_t sc_top[32], sc_mid[32], sc_bot[32];
-        for (int k = 0; k <= n_eye; k++) {
-            float u = ((float)k / (float)n_eye) * 2.0f - 1.0f;
-            float env = 1.0f - u * u;
-            float asym = 1.0f - 0.10f * u;
-            float y_up = ey + u * tilt * eh + eh * env * asym;
-            float y_md = ey + u * tilt * eh + eh * env * 0.08f;
-            float y_lo = ey + u * tilt * eh - eh * low_k * env;
-            float px = ex + sgn * u * ew;
+        /* 2a. True 3D Spherical Eyeball Dome seated INSIDE the recessed orbital socket */
+        float eye_r  = ew * (anime ? 1.24f : 1.18f);
+        float z_sock = head_front_z(hs, ex, ey);
+        float z_apex = z_sock - hr * (anime ? 0.028f : 0.036f);
+        float ez_c   = z_apex + eye_r;
+        float gaze_y = ey + (expr_surp ? 0.0f : (real_eye ? 0.04f : 0.02f) * eh);
+        float phi_ir = anime ? 0.56f : (real_eye ? 0.46f : 0.49f);
+        float phi_pu = phi_ir * (anime ? 0.45f : 0.39f);
+        float phis[7] = { 0.0f, phi_pu, eng_lerpf(phi_pu, phi_ir, 0.46f), phi_ir * 0.92f, phi_ir * 1.05f, 0.68f, 0.90f };
+        uint32_t eb[7][26];
+        eng_vec3_t ebn[7][26];
 
-            float dome = hi_eye ? (0.010f * hr * env) : 0.0f;
-            float zt = head_front_z(hs, px, y_up) - z_l1 - dome * 0.35f;
-            float zm = head_front_z(hs, px, y_md) - z_l1 - dome;
-            float zb = head_front_z(hs, px, y_lo) - z_l1 - dome * 0.45f;
-            eng_vec4_t ct = sclera_sh, cm = sclera_hi, cb = sclera_hi;
-            if (!anime && !wood && u < -0.70f) {
-                /* Warm pink medial lacrimal caruncle cushion at inner eye corner */
-                float cf = eng_clampf((-0.70f - u) / 0.30f, 0.0f, 1.0f) * (hi_eye ? 0.72f : 0.40f);
-                ct = cm = cb = (eng_vec4_t){eng_lerpf(sclera_hi.x, 0.86f, cf), eng_lerpf(sclera_hi.y, 0.44f, cf), eng_lerpf(sclera_hi.z, 0.46f, cf), 1.0f};
-            }
-            eng_vec3_t nt = hi_eye ? eng_v3_norm(eng_v3(sgn * u * 0.28f,  0.22f, -0.94f)) : enrm;
-            eng_vec3_t nm_v = hi_eye ? eng_v3_norm(eng_v3(sgn * u * 0.32f, 0.02f, -0.94f)) : enrm;
-            eng_vec3_t nb = hi_eye ? eng_v3_norm(eng_v3(sgn * u * 0.28f, -0.20f, -0.94f)) : enrm;
-            sc_top[k] = hmesh_push_v(ctx->md, eng_v3(px, y_up, zt), nt, gloss_uv, gloss_uv, shade_col(ctx, ct, eng_v3(px, y_up, zt), nt, 0.95f), HB_HEAD, HB_HEAD, 1.0f);
-            if (hi_eye) {
-                sc_mid[k] = hmesh_push_v(ctx->md, eng_v3(px, y_md, zm), nm_v, gloss_uv, gloss_uv, shade_col(ctx, cm, eng_v3(px, y_md, zm), nm_v, 1.02f), HB_HEAD, HB_HEAD, 1.0f);
-            }
-            sc_bot[k] = hmesh_push_v(ctx->md, eng_v3(px, y_lo, zb), nb, gloss_uv, gloss_uv, shade_col(ctx, cb, eng_v3(px, y_lo, zb), nb, 1.0f), HB_HEAD, HB_HEAD, 1.0f);
-        }
-        for (int k = 0; k < n_eye; k++) {
-            if (hi_eye) {
-                if (k > 0) push_front_tri(ctx->md, sc_top[k], sc_mid[k], sc_top[k + 1]);
-                push_front_tri(ctx->md, sc_top[k + 1], sc_mid[k], sc_mid[k + 1]);
-                push_front_tri(ctx->md, sc_mid[k], sc_bot[k], sc_mid[k + 1]);
-                if (k + 1 < n_eye) push_front_tri(ctx->md, sc_mid[k + 1], sc_bot[k], sc_bot[k + 1]);
-            } else {
-                if (k > 0) push_front_tri(ctx->md, sc_top[k], sc_bot[k], sc_top[k + 1]);
-                if (k + 1 < n_eye) push_front_tri(ctx->md, sc_top[k + 1], sc_bot[k], sc_bot[k + 1]);
-            }
-        }
-
-        /* Full Eyelid-Bridging Iris (naturally hooded by upper lid ~20% on relaxed gaze -> warm, soulful expression!) */
-        float ir_rx = ew * (anime ? 0.66f : (real_eye ? 0.51f : 0.58f));
-        float ir_ry = anime ? (eh * 0.96f) : (ir_rx * 1.03f);
-        float ir_cy = ey + (expr_surp ? 0.0f : (real_eye ? 0.14f : 0.05f) * eh);
-        int n_ir = (ctx->detail == 0) ? 10 : (ctx->detail <= 2 ? 16 : (18 + (ctx->detail - 2) * 4));
-        float cor_dome = hi_eye ? (0.012f * hr) : 0.0f;
-
-        float z_ic = head_front_z(hs, ex, ir_cy) - z_l2 - cor_dome;
-        uint32_t ir_c = hmesh_push_v(ctx->md, eng_v3(ex, ir_cy, z_ic), enrm, gloss_uv, gloss_uv, shade_col(ctx, iris_base, eng_v3(ex, ir_cy, z_ic), enrm, 1.0f), HB_HEAD, HB_HEAD, 1.0f);
-        uint32_t ir_col[33], ir_mid[33], ir_rim[33];
-        int n_rings = hi_eye ? 3 : 2;
-        for (int j = 0; j <= n_ir; j++) {
-            float a = ((float)j / (float)n_ir) * 2.0f * ENG_HUMAN_PI;
-            float ca = cosf(a), sa = sinf(a);
-            float fiber = hi_eye ? ((j & 1) ? 1.10f : 0.91f) : 1.0f;
-            for (int ring = 0; ring < n_rings; ring++) {
-                float rf = hi_eye ? (ring == 0 ? 0.54f : (ring == 1 ? 0.84f : 1.0f))
-                                  : (ring == 0 ? 0.78f : 1.0f);
-                float px = ex + ca * ir_rx * rf;
-                float py = ir_cy + sa * ir_ry * rf;
-                float u = eng_clampf((px - ex) * sgn / ew, -0.96f, 0.96f);
-                float env = 1.0f - u * u;
-                float lid_hi = ey + u * tilt * eh + eh * env * (1.0f - 0.10f * u) - 0.008f * eh;
-                float lid_lo = ey + u * tilt * eh - eh * low_k * env + 0.008f * eh;
-                py = eng_clampf(py, lid_lo, lid_hi);
-                float lid_ao = (hi_eye && sa > 0.25f) ? (1.0f - 0.26f * (sa - 0.25f) / 0.75f) : 1.0f;
-                float pz = head_front_z(hs, px, py) - z_l2 - cor_dome * (1.0f - 0.45f * rf * rf);
-                float glow = ((ring == n_rings - 1) ? (anime ? 0.44f : 0.30f)
-                           : ((hi_eye && ring == 0) ? (1.12f - 0.22f * sa) : ((0.92f - 0.30f * sa) * fiber))) * lid_ao;
-                eng_vec3_t cn = hi_eye ? eng_v3_norm(eng_v3(ca * rf * 0.26f, sa * rf * 0.26f, -0.95f)) : enrm;
-                eng_vec4_t ic = {eng_clampf(iris_base.x * glow, 0.0f, 1.0f),
-                                 eng_clampf(iris_base.y * glow, 0.0f, 1.0f),
-                                 eng_clampf(iris_base.z * glow, 0.0f, 1.0f), 1.0f};
-                uint32_t vi = hmesh_push_v(ctx->md, eng_v3(px, py, pz), cn, gloss_uv, gloss_uv, shade_col(ctx, ic, eng_v3(px, py, pz), cn, 1.0f), HB_HEAD, HB_HEAD, 1.0f);
-                if (hi_eye) {
-                    if (ring == 0) ir_col[j] = vi; else if (ring == 1) ir_mid[j] = vi; else ir_rim[j] = vi;
+        for (int rv = 0; rv < 7; rv++) {
+            float phi = phis[rv];
+            float sp = sinf(phi), cp = cosf(phi);
+            float cor_bulge = (phi <= phi_ir * 1.05f)
+                            ? (hr * 0.011f * cosf((phi / (phi_ir * 1.05f)) * ENG_HUMAN_PI * 0.5f)) : 0.0f;
+            for (int j = 0; j <= n_eu; j++) {
+                float th = ((float)j / (float)n_eu) * 2.0f * ENG_HUMAN_PI;
+                float ct = cosf(th), st = sinf(th);
+                float px = ex + eye_r * sp * ct;
+                float py = gaze_y + eye_r * sp * st;
+                float pz = ez_c - eye_r * cp - cor_bulge;
+                if (rv >= 5) {
+                    /* Tuck outer sclera beyond the lid aperture smoothly behind the orbital rim so it never peeks under the cheek */
+                    float u_loc = eng_clampf((px - ex) / fmaxf(ew, 1e-4f), -1.0f, 1.0f);
+                    float env_l = fmaxf(0.0f, 1.0f - u_loc * u_loc);
+                    float y_hi_ap = ey + eh * env_l + 0.010f * hr;
+                    float y_lo_ap = ey - eh * low_k * env_l - 0.008f * hr;
+                    if (rv == 6 || py > y_hi_ap || py < y_lo_ap) {
+                        pz = fmaxf(pz, head_front_z(hs, px, py) + 0.006f * hr);
+                    }
+                }
+                eng_vec3_t n = eng_v3_norm(eng_v3(sp * ct, sp * st, -cp));
+                eng_vec4_t c = sclera_hi;
+                float ao = 1.0f;
+                if (rv <= 1) {
+                    c = pupil_c;
+                } else if (rv <= 3) {
+                    float fiber = hi_eye ? ((j & 1) ? 1.11f : 0.90f) : 1.0f;
+                    float glow  = (rv == 2 ? (1.14f - 0.18f * st) : (0.90f - 0.28f * st)) * fiber;
+                    float lid_s = (st > 0.20f) ? (1.0f - 0.30f * (st - 0.20f) / 0.80f) : 1.0f;
+                    c = (eng_vec4_t){eng_clampf(iris_base.x * glow * lid_s, 0.0f, 1.0f),
+                                     eng_clampf(iris_base.y * glow * lid_s, 0.0f, 1.0f),
+                                     eng_clampf(iris_base.z * glow * lid_s, 0.0f, 1.0f), 1.0f};
+                } else if (rv == 4) {
+                    float lim = anime ? 0.44f : 0.30f;
+                    c = (eng_vec4_t){iris_base.x * lim, iris_base.y * lim, iris_base.z * lim, 1.0f};
                 } else {
-                    if (ring == 0) ir_mid[j] = vi; else ir_rim[j] = vi;
+                    /* Sclera naturally shadows under upper eyelid & at socket corners; warm pink medial caruncle */
+                    ao = eng_clampf(1.0f - 0.22f * fmaxf(st, 0.0f) - 0.16f * (rv == 6 ? 1.0f : 0.35f), 0.56f, 1.0f);
+                    if (!anime && !wood && -sgn * ct > 0.68f && fabsf(st) < 0.48f) {
+                        float cf = eng_clampf((-sgn * ct - 0.68f) / 0.32f, 0.0f, 1.0f) * 0.72f;
+                        c = (eng_vec4_t){eng_lerpf(sclera_hi.x, 0.86f, cf), eng_lerpf(sclera_hi.y, 0.44f, cf), eng_lerpf(sclera_hi.z, 0.46f, cf), 1.0f};
+                    }
+                }
+                ebn[rv][j] = n;
+                eb[rv][j] = hmesh_push_v(ctx->md, eng_v3(px, py, pz), n, gloss_uv, gloss_uv,
+                                         shade_col(ctx, c, eng_v3(px, py, pz), n, ao), HB_HEAD, HB_HEAD, 1.0f);
+            }
+        }
+        for (int rv = 0; rv < 6; rv++) {
+            for (int j = 0; j < n_eu; j++) {
+                eng_vec3_t nr = eng_v3_norm(eng_v3_add(ebn[rv][j], ebn[rv + 1][j]));
+                if (rv == 0) {
+                    push_oriented_tri(ctx->md, eb[0][0], eb[1][j], eb[1][j + 1], nr);
+                } else {
+                    push_oriented_tri(ctx->md, eb[rv][j], eb[rv + 1][j], eb[rv][j + 1], nr);
+                    push_oriented_tri(ctx->md, eb[rv][j + 1], eb[rv + 1][j], eb[rv + 1][j + 1], nr);
                 }
             }
         }
-        for (int j = 0; j < n_ir; j++) {
-            if (hi_eye) {
-                push_front_tri(ctx->md, ir_c, ir_col[j], ir_col[j + 1]);
-                push_front_tri(ctx->md, ir_col[j], ir_mid[j], ir_col[j + 1]);
-                push_front_tri(ctx->md, ir_col[j + 1], ir_mid[j], ir_mid[j + 1]);
-            } else {
-                push_front_tri(ctx->md, ir_c, ir_mid[j], ir_mid[j + 1]);
-            }
-            push_front_tri(ctx->md, ir_mid[j], ir_rim[j], ir_mid[j + 1]);
-            push_front_tri(ctx->md, ir_mid[j + 1], ir_rim[j], ir_rim[j + 1]);
+        /* Subtle spherical corneal catchlight resting right on the corneal dome */
+        float gl_r = eye_r * (anime ? 0.12f : 0.052f);
+        float gl_x = ex - eye_r * 0.13f, gl_y = gaze_y + eye_r * 0.11f;
+        float gl_z = eye_sphere_z(ex, gaze_y, ez_c, eye_r, gl_x, gl_y) - hr * 0.0115f;
+        eng_vec3_t gn0 = eng_v3_norm(eng_v3(-0.15f, 0.15f, -0.97f));
+        uint32_t gc = hmesh_push_v(ctx->md, eng_v3(gl_x, gl_y, gl_z), gn0, gloss_uv, gloss_uv, glint_c, HB_HEAD, HB_HEAD, 1.0f);
+        uint32_t grv[7];
+        for (int j = 0; j <= 6; j++) {
+            float a = ((float)j / 6.0f) * 2.0f * ENG_HUMAN_PI;
+            float gx = gl_x + cosf(a) * gl_r, gy = gl_y + sinf(a) * gl_r;
+            float gz = eye_sphere_z(ex, gaze_y, ez_c, eye_r, gx, gy) - hr * 0.011f;
+            grv[j] = hmesh_push_v(ctx->md, eng_v3(gx, gy, gz), gn0, gloss_uv, gloss_uv, glint_c, HB_HEAD, HB_HEAD, 1.0f);
         }
+        for (int j = 0; j < 6; j++) push_oriented_tri(ctx->md, gc, grv[j], grv[j + 1], gn0);
 
-        /* Deep Pupil Disc */
-        float pu_rx = ir_rx * (anime ? 0.46f : 0.40f);
-        float pu_ry = ir_ry * (anime ? 0.48f : 0.40f);
-        int n_pu = hi_eye ? 16 : 10;
-        float z_pc = head_front_z(hs, ex, ir_cy) - z_l3 - cor_dome * 0.92f;
-        uint32_t pu_c = hmesh_push_v(ctx->md, eng_v3(ex, ir_cy, z_pc), enrm, gloss_uv, gloss_uv, pupil_c, HB_HEAD, HB_HEAD, 1.0f);
-        uint32_t pu_rim[18];
-        for (int j = 0; j <= n_pu; j++) {
-            float a = ((float)j / (float)n_pu) * 2.0f * ENG_HUMAN_PI;
-            float px = ex + cosf(a) * pu_rx;
-            float py = ir_cy + sinf(a) * pu_ry;
-            float u = eng_clampf((px - ex) * sgn / ew, -0.95f, 0.95f);
-            float env = 1.0f - u * u;
-            float lid_hi = ey + u * tilt * eh + eh * env * (1.0f - 0.10f * u) - 0.015f * eh;
-            float lid_lo = ey + u * tilt * eh - eh * low_k * env + 0.015f * eh;
-            py = eng_clampf(py, lid_lo, lid_hi);
-            pu_rim[j] = hmesh_push_v(ctx->md, eng_v3(px, py, head_front_z(hs, px, py) - z_l3 - cor_dome * 0.85f), enrm, gloss_uv, gloss_uv, pupil_c, HB_HEAD, HB_HEAD, 1.0f);
-        }
-        for (int j = 0; j < n_pu; j++) push_front_tri(ctx->md, pu_c, pu_rim[j], pu_rim[j + 1]);
-
-        /* Luminous Specular Corneal Catchlights */
-        int n_gl = (anime || ctx->detail >= 1) ? 2 : 1;
-        for (int g = 0; g < n_gl; g++) {
-            float gx = ex + (g == 0 ? -0.28f : 0.30f) * ir_rx;
-            float gy = ir_cy + (g == 0 ? 0.16f : -0.26f) * ir_ry;
-            float gr = ir_rx * (g == 0 ? (anime ? 0.26f : 0.18f) : (anime ? 0.13f : 0.085f));
-            float gz = head_front_z(hs, gx, gy) - z_l4 - cor_dome;
-            uint32_t gc = hmesh_push_v(ctx->md, eng_v3(gx, gy, gz), enrm, gloss_uv, gloss_uv, glint_c, HB_HEAD, HB_HEAD, 1.0f);
-            uint32_t gr_v[9];
-            for (int j = 0; j <= 8; j++) {
-                float a = ((float)j / 8.0f) * 2.0f * ENG_HUMAN_PI;
-                float px = gx + cosf(a) * gr, py = gy + sinf(a) * gr;
-                gr_v[j] = hmesh_push_v(ctx->md, eng_v3(px, py, head_front_z(hs, px, py) - z_l4 - cor_dome), enrm, gloss_uv, gloss_uv, glint_c, HB_HEAD, HB_HEAD, 1.0f);
-            }
-            for (int j = 0; j < 8; j++) push_front_tri(ctx->md, gc, gr_v[j], gr_v[j + 1]);
-        }
-
-        /* 3D Sculpted Upper Tarsal Eyelid Cushion + Supratarsal Crease + Wet Lower Tear Meniscus (detail >= 3) */
-        if (hi_eye && !anime) {
-            eng_vec4_t lid_vc = ctx->use_atlas ? (eng_vec4_t){0.96f, 0.93f, 0.93f, 1.0f}
-                                               : (eng_vec4_t){dna->skin_rgb.x * 0.95f, dna->skin_rgb.y * 0.91f, dna->skin_rgb.z * 0.90f, 1.0f};
-            float lid_u = ctx->use_atlas ? (side < 0 ? 0.20f : 0.30f) : 0.96f;
-            float lid_v = ctx->use_atlas ? 0.22f : 0.96f;
-            eng_vec4_t tear_c = {eng_lerpf(dna->skin_rgb.x, 0.88f, 0.36f), eng_lerpf(dna->skin_rgb.y, 0.56f, 0.36f), eng_lerpf(dna->skin_rgb.z, 0.56f, 0.36f), 1.0f};
-            eng_vec4_t fold_c = {dna->skin_rgb.x * 0.68f, dna->skin_rgb.y * 0.60f, dna->skin_rgb.z * 0.60f, 1.0f};
-            eng_vec3_t n_tear = eng_v3_norm(eng_v3(0.0f, 0.46f, -0.89f));
-            eng_vec3_t n_lid  = eng_v3_norm(eng_v3(sgn * 0.10f, 0.24f, -0.96f));
-            uint32_t wl_in[32], wl_out[32], td_lo[32], td_hi[32], cr_lo[32], cr_hi[32];
-            for (int k = 0; k <= n_eye; k++) {
-                float u = ((float)k / (float)n_eye) * 2.0f - 1.0f;
-                float env = 1.0f - u * u;
-                float px = ex + sgn * u * ew;
-                float y_up = ey + u * tilt * eh + eh * env * (1.0f - 0.10f * u);
-                float y_lo = ey + u * tilt * eh - eh * low_k * env;
-                float w_th = hr * 0.010f * (0.35f + 0.65f * env);
-                wl_in[k]  = hmesh_push_v(ctx->md, eng_v3(px, y_lo + w_th * 0.3f, head_front_z(hs, px, y_lo) - z_l2 - 0.003f * hr), n_tear, gloss_uv, gloss_uv, tear_c, HB_HEAD, HB_HEAD, 1.0f);
-                wl_out[k] = hmesh_push_v(ctx->md, eng_v3(px, y_lo - w_th * 0.7f, head_front_z(hs, px, y_lo - w_th) - z_l1), n_tear, gloss_uv, gloss_uv, tear_c, HB_HEAD, HB_HEAD, 1.0f);
-
-                float y_cr = y_up + eh * (0.38f + 0.08f * fem) * (0.35f + 0.65f * env);
-                float z_td = z_l2 + cor_dome * 0.55f * env;
-                td_lo[k] = hmesh_push_v(ctx->md, eng_v3(px, y_up, head_front_z(hs, px, y_up) - z_td), n_lid, lid_u, lid_v, shade_col(ctx, lid_vc, eng_v3(px, y_up, 0), n_lid, 0.94f), HB_HEAD, HB_HEAD, 1.0f);
-                td_hi[k] = hmesh_push_v(ctx->md, eng_v3(px, y_cr, head_front_z(hs, px, y_cr) - z_l1), enrm, lid_u, lid_v, shade_col(ctx, lid_vc, eng_v3(px, y_cr, 0), enrm, 1.02f), HB_HEAD, HB_HEAD, 1.0f);
-
-                float c_th = hr * 0.008f * env;
-                cr_lo[k] = hmesh_push_v(ctx->md, eng_v3(px, y_cr,        head_front_z(hs, px, y_cr) - z_l2), enrm, 0.96f, 0.96f, fold_c, HB_HEAD, HB_HEAD, 1.0f);
-                cr_hi[k] = hmesh_push_v(ctx->md, eng_v3(px, y_cr + c_th, head_front_z(hs, px, y_cr + c_th) - z_l2), enrm, 0.96f, 0.96f, fold_c, HB_HEAD, HB_HEAD, 1.0f);
-            }
-            for (int k = 0; k < n_eye; k++) {
-                push_front_tri(ctx->md, wl_out[k], wl_in[k], wl_out[k + 1]);
-                push_front_tri(ctx->md, wl_out[k + 1], wl_in[k], wl_in[k + 1]);
-                push_front_tri(ctx->md, td_lo[k], td_hi[k], td_lo[k + 1]);
-                push_front_tri(ctx->md, td_lo[k + 1], td_hi[k], td_hi[k + 1]);
-                if (k >= 1 && k < n_eye - 1) {
-                    push_front_tri(ctx->md, cr_lo[k], cr_hi[k], cr_lo[k + 1]);
-                    push_front_tri(ctx->md, cr_lo[k + 1], cr_hi[k], cr_hi[k + 1]);
-                }
-            }
-        }
-
-        /* Conformal Upper Lash Line + Feathered Outer Lash Tips on detail >= 4 */
-        float lash_h = eh * (anime ? 0.30f : (0.18f + 0.11f * fem));
-        uint32_t ls_in[32], ls_out[32];
+        /* 2b. True 3D Volumetric Wrapping Upper Eyelid Hood (5 Rows: Inner Margin -> Lid Thickness Shelf -> Tarsal Dome -> Supratarsal Crease -> Brow Blend) */
+        float lid_u = ctx->use_atlas ? (side < 0 ? 0.20f : 0.30f) : 0.96f;
+        float lid_v = ctx->use_atlas ? 0.22f : 0.96f;
+        eng_vec3_t ul_p[5][26], ul_n[5][26];
+        uint32_t   ul_v[5][26];
+        float      ul_ao[5] = { 0.44f, 0.88f, 1.03f, 0.70f, 1.00f };
         for (int k = 0; k <= n_eye; k++) {
-            float u = ((float)k / (float)n_eye) * 2.14f - 1.02f;
+            float u = ((float)k / (float)n_eye) * 2.12f - 1.06f;
             float uc = eng_clampf(u, -1.0f, 1.0f);
-            float env = 1.0f - uc * uc;
-            float wing = (u > 0.78f) ? ((u - 0.78f) * (anime ? 0.45f : 0.32f * fem) * eh) : 0.0f;
-            float y_base = ey + u * tilt * eh + eh * env * (1.0f - 0.10f * uc) + wing;
-            float thick = lash_h * (0.28f + 0.72f * sinf(eng_clampf((u + 1.02f) / 2.14f, 0.0f, 1.0f) * ENG_HUMAN_PI));
+            float env = fmaxf(0.0f, 1.0f - uc * uc);
             float px = ex + sgn * u * ew;
-            float y0 = y_base - thick * 0.22f;
-            float y1 = y_base + fmaxf(thick * 0.85f, 0.002f * hr);
-            float zl = (hi_eye ? cor_dome * 0.55f * env : 0.0f);
-            ls_in[k]  = hmesh_push_v(ctx->md, eng_v3(px, y0, head_front_z(hs, px, y0) - z_l3 - zl), enrm, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
-            ls_out[k] = hmesh_push_v(ctx->md, eng_v3(px, y1, head_front_z(hs, px, y1) - z_l3 - zl), enrm, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
+            float y_up = ey + uc * tilt * eh + eh * env * (1.0f - 0.10f * uc);
+            float lid_t = hr * (anime ? 0.014f : 0.028f) * (0.25f + 0.75f * env);
+            float y2 = y_up + eh * (0.48f + 0.08f * fem) * (0.30f + 0.70f * env);
+            float y3 = y_up + eh * (0.80f + 0.12f * fem) * (0.35f + 0.65f * env);
+            float y4 = y3 + eh * 0.64f;
+
+            float zb0 = eye_sphere_z(ex, gaze_y, ez_c, eye_r, px, y_up);
+            float zb2 = eye_sphere_z(ex, gaze_y, ez_c, eye_r, px, y2);
+            float zb3 = eye_sphere_z(ex, gaze_y, ez_c, eye_r, px, y3);
+            float zh1 = head_front_z(hs, px, y_up);
+            float zh2 = head_front_z(hs, px, y2);
+            float zh3 = head_front_z(hs, px, y3);
+            float zh4 = head_front_z(hs, px, y4);
+
+            ul_p[0][k] = eng_v3(px, y_up - 0.002f * hr, zb0 - 0.0025f * hr);
+            ul_p[1][k] = eng_v3(px, y_up + 0.002f * hr, fminf(zb0, zh1) - lid_t);
+            ul_p[2][k] = eng_v3(px, y2,                 fminf(zb2, zh2) - lid_t * 1.18f);
+            ul_p[3][k] = eng_v3(px, y3,                 fminf(zb3 - 0.004f * hr, zh3 - 0.004f * hr));
+            ul_p[4][k] = eng_v3(px, y4,                 zh4 + 0.0015f * hr);
+        }
+        for (int r = 0; r < 5; r++) {
+            int rp = r > 0 ? r - 1 : 0, rn = r < 4 ? r + 1 : 4;
+            for (int k = 0; k <= n_eye; k++) {
+                int kp = k > 0 ? k - 1 : 0, kn = k < n_eye ? k + 1 : n_eye;
+                eng_vec3_t du = eng_v3_sub(ul_p[r][kn], ul_p[r][kp]);
+                eng_vec3_t dv = eng_v3_sub(ul_p[rn][k], ul_p[rp][k]);
+                eng_vec3_t n = (sgn > 0.0f) ? eng_v3_cross(dv, du) : eng_v3_cross(du, dv);
+                n = eng_v3_norm(eng_v3_len(n) > 1e-7f ? n : eng_v3(0.0f, r == 0 ? -0.55f : 0.15f, -0.85f));
+                ul_n[r][k] = n;
+                ul_v[r][k] = hmesh_push_v(ctx->md, ul_p[r][k], n, lid_u, lid_v,
+                                          shade_col(ctx, skin_vc, ul_p[r][k], n, ul_ao[r]), HB_HEAD, HB_HEAD, 1.0f);
+            }
+        }
+        for (int r = 0; r < 4; r++) {
+            for (int k = 0; k < n_eye; k++) {
+                eng_vec3_t nr = eng_v3_norm(eng_v3_add(ul_n[r][k], ul_n[r + 1][k]));
+                push_oriented_tri(ctx->md, ul_v[r][k], ul_v[r + 1][k], ul_v[r][k + 1], nr);
+                push_oriented_tri(ctx->md, ul_v[r][k + 1], ul_v[r + 1][k], ul_v[r + 1][k + 1], nr);
+            }
+        }
+
+        /* 2c. True 3D Volumetric Wrapping Lower Eyelid + Glossy Tear Waterline + Tarsal Cushion (4 Rows) */
+        eng_vec3_t ll_p[4][26], ll_n[4][26];
+        uint32_t   ll_v[4][26];
+        float      ll_ao[4] = { 0.96f, 1.05f, 0.96f, 1.00f };
+        for (int k = 0; k <= n_eye; k++) {
+            float u = ((float)k / (float)n_eye) * 2.12f - 1.06f;
+            float uc = eng_clampf(u, -1.0f, 1.0f);
+            float env = fmaxf(0.0f, 1.0f - uc * uc);
+            float px = ex + sgn * u * ew;
+            float y_lo = ey + uc * tilt * eh - eh * low_k * env;
+            float lid_t = hr * (anime ? 0.010f : 0.021f) * (0.25f + 0.75f * env);
+            float y2 = y_lo - eh * 0.42f * (0.30f + 0.70f * env);
+            float y3 = y2 - eh * 0.56f;
+
+            float zb0 = eye_sphere_z(ex, gaze_y, ez_c, eye_r, px, y_lo);
+            float zb2 = eye_sphere_z(ex, gaze_y, ez_c, eye_r, px, y2);
+            float zh1 = head_front_z(hs, px, y_lo);
+            float zh2 = head_front_z(hs, px, y2);
+            float zh3 = head_front_z(hs, px, y3);
+
+            ll_p[0][k] = eng_v3(px, y_lo + 0.002f * hr, zb0 - 0.0025f * hr);
+            ll_p[1][k] = eng_v3(px, y_lo - 0.002f * hr, fminf(zb0, zh1) - lid_t * 0.85f);
+            ll_p[2][k] = eng_v3(px, y2,                 fminf(zb2, zh2) - lid_t * 0.96f);
+            ll_p[3][k] = eng_v3(px, y3,                 zh3 + 0.0015f * hr);
+        }
+        for (int r = 0; r < 4; r++) {
+            int rp = r > 0 ? r - 1 : 0, rn = r < 3 ? r + 1 : 3;
+            for (int k = 0; k <= n_eye; k++) {
+                int kp = k > 0 ? k - 1 : 0, kn = k < n_eye ? k + 1 : n_eye;
+                eng_vec3_t du = eng_v3_sub(ll_p[r][kn], ll_p[r][kp]);
+                eng_vec3_t dv = eng_v3_sub(ll_p[rn][k], ll_p[rp][k]);
+                eng_vec3_t n = (sgn > 0.0f) ? eng_v3_cross(du, dv) : eng_v3_cross(dv, du);
+                n = eng_v3_norm(eng_v3_len(n) > 1e-7f ? n : eng_v3(0.0f, r == 0 ? 0.58f : -0.18f, -0.85f));
+                ll_n[r][k] = n;
+                eng_vec4_t lc = (r == 0 && !anime && !wood) ? tear_c : skin_vc;
+                float lu = (r == 0 && !anime && !wood) ? gloss_uv : lid_u;
+                float lv = (r == 0 && !anime && !wood) ? gloss_uv : lid_v;
+                ll_v[r][k] = hmesh_push_v(ctx->md, ll_p[r][k], n, lu, lv,
+                                          shade_col(ctx, lc, ll_p[r][k], n, ll_ao[r]), HB_HEAD, HB_HEAD, 1.0f);
+            }
+        }
+        for (int r = 0; r < 3; r++) {
+            for (int k = 0; k < n_eye; k++) {
+                eng_vec3_t nr = eng_v3_norm(eng_v3_add(ll_n[r][k], ll_n[r + 1][k]));
+                push_oriented_tri(ctx->md, ll_v[r][k], ll_v[r + 1][k], ll_v[r][k + 1], nr);
+                push_oriented_tri(ctx->md, ll_v[r][k + 1], ll_v[r + 1][k], ll_v[r + 1][k + 1], nr);
+            }
+        }
+
+        /* 2d. 3D Curling Upper Eyelash Fringe projecting out from the outer upper lid rim (ul_p[1]) */
+        float lash_h = eh * (anime ? 0.28f : (0.17f + 0.13f * fem));
+        uint32_t ls_in[26], ls_out[26];
+        eng_vec3_t n_lash = eng_v3_norm(eng_v3(sgn * 0.14f, 0.35f, -0.92f));
+        for (int k = 0; k <= n_eye; k++) {
+            float t = (float)k / (float)n_eye;
+            float env = sinf(t * ENG_HUMAN_PI);
+            float wing = (t > 0.80f) ? ((t - 0.80f) * (anime ? 1.8f : 1.3f * fem) * eh) : 0.0f;
+            eng_vec3_t p0 = ul_p[1][k];
+            float thick = lash_h * (0.24f + 0.76f * env);
+            eng_vec3_t p1 = eng_v3(p0.x + sgn * wing * 0.35f, p0.y + thick * 0.65f + wing * 0.55f, p0.z - hr * (0.012f + 0.009f * fem) * env);
+            ls_in[k]  = hmesh_push_v(ctx->md, eng_v3(p0.x, p0.y - 0.0015f * hr, p0.z - 0.0015f * hr), n_lash, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
+            ls_out[k] = hmesh_push_v(ctx->md, p1, n_lash, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
             if (ctx->detail >= 4 && !wood && k >= 3 && k <= n_eye - 1 && (k % 2 == 0)) {
-                /* Delicate fanned individual eyelash tips along upper lid */
-                float fl_len = eh * (0.14f + 0.16f * fem) * (0.5f + 0.5f * ((float)k / (float)n_eye));
-                float tx = px + sgn * fl_len * 0.42f, ty = y1 + fl_len * 0.85f;
-                uint32_t lt0 = hmesh_push_v(ctx->md, eng_v3(px - ew * 0.025f, y0, head_front_z(hs, px, y0) - z_l3 - zl), enrm, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
-                uint32_t lt1 = hmesh_push_v(ctx->md, eng_v3(px + ew * 0.025f, y0, head_front_z(hs, px, y0) - z_l3 - zl), enrm, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
-                uint32_t lt2 = hmesh_push_v(ctx->md, eng_v3(tx, ty, head_front_z(hs, tx, ty) - z_l4 - zl), enrm, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
-                push_front_tri(ctx->md, lt0, lt2, lt1);
+                float fl = eh * (0.15f + 0.18f * fem) * (0.45f + 0.55f * t);
+                eng_vec3_t tip = eng_v3(p1.x + sgn * fl * 0.40f, p1.y + fl * 0.75f, p1.z - fl * 0.45f);
+                uint32_t lt0 = hmesh_push_v(ctx->md, eng_v3(p0.x - ew * 0.022f, p0.y, p0.z - 0.002f * hr), n_lash, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
+                uint32_t lt1 = hmesh_push_v(ctx->md, eng_v3(p0.x + ew * 0.022f, p0.y, p0.z - 0.002f * hr), n_lash, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
+                uint32_t lt2 = hmesh_push_v(ctx->md, tip, n_lash, 0.96f, 0.96f, lash_c, HB_HEAD, HB_HEAD, 1.0f);
+                push_oriented_tri(ctx->md, lt0, lt2, lt1, n_lash);
             }
         }
         for (int k = 0; k < n_eye; k++) {
-            push_front_tri(ctx->md, ls_in[k], ls_out[k], ls_in[k + 1]);
-            push_front_tri(ctx->md, ls_in[k + 1], ls_out[k], ls_out[k + 1]);
+            push_oriented_tri(ctx->md, ls_in[k], ls_out[k], ls_in[k + 1], n_lash);
+            push_oriented_tri(ctx->md, ls_in[k + 1], ls_out[k], ls_out[k + 1], n_lash);
         }
 
-        /* Sleek Tapered 3D Eyebrow (gentle natural arch leaving a clean open forehead above!) */
+        /* 2e. True 3D Raised Eyebrow Hair Ridge (3-Row Prism welded cleanly onto brow bone) */
         int n_br = (ctx->detail >= 3) ? 14 : 8;
-        float br_y0 = ey + eh * (anime ? 1.46f : 1.56f) + (expr_surp ? hr * 0.055f : 0.0f) + (expr_smirk && side > 0 ? hr * 0.040f : 0.0f);
+        float br_y0 = ey + eh * (anime ? 1.56f : 1.92f) + (expr_surp ? hr * 0.055f : 0.0f) + (expr_smirk && side > 0 ? hr * 0.040f : 0.0f);
         float br_slope = expr_scowl ? 0.12f : (expr_weary ? -0.08f : (expr_smile ? 0.015f : 0.028f));
-        float br_th = hr * (0.044f - 0.016f * fem + 0.018f * fmaxf(brow, 0.0f));
-        uint32_t bw_lo[16], bw_hi[16];
+        float br_th = hr * (0.050f - 0.013f * fem + 0.018f * fmaxf(brow, 0.0f));
+        float br_d  = hr * (0.022f - 0.005f * fem + 0.008f * fmaxf(brow, 0.0f));
+        eng_vec3_t n_bu = eng_v3_norm(eng_v3(sgn * 0.10f,  0.55f, -0.82f));
+        eng_vec3_t n_bm = eng_v3_norm(eng_v3(sgn * 0.12f,  0.04f, -0.99f));
+        eng_vec3_t n_bd = eng_v3_norm(eng_v3(sgn * 0.10f, -0.55f, -0.82f));
+        uint32_t bw_lo[16], bw_md[16], bw_hi[16];
         for (int k = 0; k <= n_br; k++) {
             float t = (float)k / (float)n_br;
-            float u = -0.90f + t * 2.06f;
-            float arch = sinf(powf(t, 0.85f) * ENG_HUMAN_PI) * hr * (0.028f + 0.018f * fem);
+            float u = -0.92f + t * 2.10f;
+            float arch = sinf(powf(t, 0.85f) * ENG_HUMAN_PI) * hr * (0.028f + 0.020f * fem);
             float by = br_y0 + arch + (t - 0.4f) * br_slope * hr;
-            float taper = (t < 0.15f) ? (0.58f + 2.8f * t) : (t > 0.62f ? fmaxf(0.12f, 1.0f - (t - 0.62f) * 2.3f) : 1.0f);
+            float taper = (t < 0.15f) ? (0.55f + 3.0f * t) : (t > 0.62f ? fmaxf(0.10f, 1.0f - (t - 0.62f) * 2.3f) : 1.0f);
             float px = ex + sgn * u * ew;
-            float y0 = by - br_th * 0.45f * taper;
-            float y1 = by + br_th * 0.55f * taper;
-            bw_lo[k] = hmesh_push_v(ctx->md, eng_v3(px, y0, head_front_z(hs, px, y0) - z_l2), enrm, 0.96f, 0.96f, shade_col(ctx, brow_c, eng_v3(px, y0, 0), enrm, 0.97f), HB_HEAD, HB_HEAD, 1.0f);
-            bw_hi[k] = hmesh_push_v(ctx->md, eng_v3(px, y1, head_front_z(hs, px, y1) - z_l2), enrm, 0.96f, 0.96f, shade_col(ctx, brow_c, eng_v3(px, y1, 0), enrm, 1.03f), HB_HEAD, HB_HEAD, 1.0f);
+            float y0 = by - br_th * 0.46f * taper;
+            float y1 = by + br_th * 0.54f * taper;
+            float z0 = head_front_z(hs, px, y0) + 0.001f * hr;
+            float zm = head_front_z(hs, px, by) - br_d * taper;
+            float z1 = head_front_z(hs, px, y1) + 0.001f * hr;
+            bw_lo[k] = hmesh_push_v(ctx->md, eng_v3(px, y0, z0), n_bd, 0.96f, 0.96f, shade_col(ctx, brow_c, eng_v3(px, y0, z0), n_bd, 0.88f), HB_HEAD, HB_HEAD, 1.0f);
+            bw_md[k] = hmesh_push_v(ctx->md, eng_v3(px, by, zm), n_bm, 0.96f, 0.96f, shade_col(ctx, brow_c, eng_v3(px, by, zm), n_bm, 1.04f), HB_HEAD, HB_HEAD, 1.0f);
+            bw_hi[k] = hmesh_push_v(ctx->md, eng_v3(px, y1, z1), n_bu, 0.96f, 0.96f, shade_col(ctx, brow_c, eng_v3(px, y1, z1), n_bu, 0.98f), HB_HEAD, HB_HEAD, 1.0f);
         }
         for (int k = 0; k < n_br; k++) {
-            push_front_tri(ctx->md, bw_lo[k], bw_hi[k], bw_lo[k + 1]);
-            push_front_tri(ctx->md, bw_lo[k + 1], bw_hi[k], bw_hi[k + 1]);
+            push_oriented_tri(ctx->md, bw_lo[k], bw_md[k], bw_lo[k + 1], n_bd);
+            push_oriented_tri(ctx->md, bw_lo[k + 1], bw_md[k], bw_md[k + 1], n_bd);
+            push_oriented_tri(ctx->md, bw_md[k], bw_hi[k], bw_md[k + 1], n_bu);
+            push_oriented_tri(ctx->md, bw_md[k + 1], bw_hi[k], bw_hi[k + 1], n_bu);
         }
     }
 
-    /* 3. Conformal Cupid's-Bow Lips (3D rolled vermilion cushion with sheen on detail >= 3!) */
+    /* 3. True 3D Volumetric Tubular Rolled Lips + Recessed Oral Cavity + Curved 3D Teeth Arch */
     float my = eng_lerpf(nose_base_y, hc.y - hs->c_drop, 0.36f);
-    float mw = fw * (chibi ? 0.18f : (anime ? 0.20f : (0.29f - 0.02f * fem))) * (expr_surp ? 0.64f : (expr_smile ? 1.08f : 1.0f));
-    float lip_h = hr * (anime ? 0.026f : (0.042f + 0.020f * fem));
-    bool hi_lip = (ctx->detail >= 3 && !wood && !anime);
-    float lip_uv = (hi_lip && ctx->use_atlas) ? 0.92f : 0.96f;
+    float mw = fw * (chibi ? 0.19f : (anime ? 0.21f : (0.30f - 0.02f * fem))) * (expr_surp ? 0.66f : (expr_smile ? 1.08f : 1.0f));
+    float lip_h = hr * (anime ? 0.030f : (0.048f + 0.022f * fem));
+    float lip_uv = (ctx->detail >= 2 && !wood && !anime && ctx->use_atlas) ? 0.92f : 0.96f;
 
     eng_vec4_t lip_base = wood ? (eng_vec4_t){0.58f, 0.41f, 0.26f, 1.0f}
                         : (noir ? (eng_vec4_t){0.42f, 0.40f, 0.44f, 1.0f}
                                 : (eng_vec4_t){
-                                      eng_lerpf(dna->skin_rgb.x, 0.80f, 0.26f + 0.44f * fem),
-                                      eng_lerpf(dna->skin_rgb.y, 0.26f, 0.26f + 0.44f * fem),
-                                      eng_lerpf(dna->skin_rgb.z, 0.32f, 0.26f + 0.44f * fem), 1.0f});
-    eng_vec4_t lip_up_c = {lip_base.x * 0.87f, lip_base.y * 0.83f, lip_base.z * 0.85f, 1.0f};
-    eng_vec4_t lip_lo_c = {eng_clampf(lip_base.x * 1.08f, 0.0f, 1.0f), eng_clampf(lip_base.y * 1.05f, 0.0f, 1.0f), eng_clampf(lip_base.z * 1.06f, 0.0f, 1.0f), 1.0f};
-    eng_vec4_t oral_c   = {lip_base.x * 0.32f, lip_base.y * 0.20f, lip_base.z * 0.22f, 1.0f};
-    eng_vec4_t teeth_c  = wood ? (eng_vec4_t){0.82f, 0.68f, 0.48f, 1.0f} : (eng_vec4_t){0.97f, 0.96f, 0.93f, 1.0f};
+                                      eng_lerpf(dna->skin_rgb.x, 0.80f, 0.20f + 0.46f * fem),
+                                      eng_lerpf(dna->skin_rgb.y, 0.26f, 0.20f + 0.46f * fem),
+                                      eng_lerpf(dna->skin_rgb.z, 0.32f, 0.20f + 0.46f * fem), 1.0f});
+    eng_vec4_t lip_up_c = {lip_base.x * 0.88f, lip_base.y * 0.84f, lip_base.z * 0.86f, 1.0f};
+    eng_vec4_t lip_lo_c = {eng_clampf(lip_base.x * 1.07f, 0.0f, 1.0f), eng_clampf(lip_base.y * 1.04f, 0.0f, 1.0f), eng_clampf(lip_base.z * 1.05f, 0.0f, 1.0f), 1.0f};
+    eng_vec4_t oral_c   = {lip_base.x * 0.24f, lip_base.y * 0.14f, lip_base.z * 0.16f, 1.0f};
+    eng_vec4_t teeth_c  = wood ? (eng_vec4_t){0.82f, 0.68f, 0.48f, 1.0f} : (eng_vec4_t){0.96f, 0.95f, 0.92f, 1.0f};
 
-    eng_vec3_t n_up   = eng_v3_norm(eng_v3(0.0f, -0.15f, -0.99f));
-    eng_vec3_t n_up_r = eng_v3_norm(eng_v3(0.0f,  0.22f, -0.97f));
-    eng_vec3_t n_lo   = eng_v3_norm(eng_v3(0.0f,  0.28f, -0.96f));
-    eng_vec3_t n_lo_b = eng_v3_norm(eng_v3(0.0f, -0.24f, -0.97f));
-    eng_vec3_t n_in   = eng_v3(0.0f, 0.0f, -1.0f);
-
-    int nm = (ctx->detail >= 3) ? (16 + (ctx->detail - 3) * 4) : 10;
-    float gap_max = expr_surp ? (hr * 0.068f) : (expr_smile ? (hr * 0.025f) : (hr * 0.005f));
-    uint32_t v_ut[26], v_um[26], v_ui[26], v_li[26], v_lm[26], v_lb[26], o_ui[26], o_li[26], t_top[26], t_bot[26];
+    static const int k_mseg[6] = { 8, 10, 14, 16, 20, 24 };
+    int nm = k_mseg[di];
+    float gap_max = expr_surp ? (hr * 0.072f) : (expr_smile ? (hr * 0.028f) : (hr * 0.006f));
+    eng_vec3_t ul_pts[4][26], ul_nrm[4][26], ll_pts[5][26], ll_nrm[5][26];
+    uint32_t   ul_vid[4][26], ll_vid[5][26], o_ui[26], o_li[26], t_top[26], t_bot[26];
+    eng_vec4_t cu_arr[26], cl_arr[26];
 
     for (int k = 0; k <= nm; k++) {
         float u = ((float)k / (float)nm) * 2.0f - 1.0f;
@@ -1512,66 +1579,102 @@ static void append_face_features(const hbuild_ctx_t *ctx, const eng_human_dna_t 
                  : (expr_weary ? (-u * u * hr * 0.022f) : (u * u * hr * 0.008f))));
         float px = hc.x + u * mw;
         float gap = gap_max * env;
-        float bow = expr_surp ? 1.0f : (1.0f - 0.22f * expf(-u * u * 34.0f) + 0.15f * expf(-((fabsf(u) - 0.26f) * (fabsf(u) - 0.26f)) * 26.0f));
-        float up_h = lip_h * (anime && !expr_surp ? 0.48f : 0.88f) * env * bow;
-        float lo_h = lip_h * (anime && !expr_surp ? 0.68f : 1.08f) * powf(env, 1.15f);
+        float bow = expr_surp ? 1.0f : (1.0f - 0.24f * expf(-u * u * 34.0f) + 0.18f * expf(-((fabsf(u) - 0.25f) * (fabsf(u) - 0.25f)) * 28.0f));
+        float tub = 1.0f + 0.16f * expf(-u * u * 18.0f); /* central upper lip tubercle pillow */
+        float pil = 1.0f + 0.12f * expf(-((fabsf(u) - 0.22f) * (fabsf(u) - 0.22f)) * 22.0f); /* twin lower lip fullness pillows */
+        float up_h = lip_h * (anime && !expr_surp ? 0.50f : 0.90f) * env * bow;
+        float lo_h = lip_h * (anime && !expr_surp ? 0.70f : 1.12f) * powf(env, 1.12f);
 
         float y_ut = my + dy + gap * 0.5f + up_h;
-        float y_um = my + dy + gap * 0.5f + up_h * 0.46f;
+        float y_um = my + dy + gap * 0.5f + up_h * 0.44f;
         float y_ui = my + dy + gap * 0.5f;
         float y_li = my + dy - gap * 0.5f;
-        float y_lm = my + dy - gap * 0.5f - lo_h * 0.48f;
+        float y_lm = my + dy - gap * 0.5f - lo_h * 0.44f;
+        float y_lu = my + dy - gap * 0.5f - lo_h * 0.80f;
         float y_lb = my + dy - gap * 0.5f - lo_h;
 
-        float swell = (hi_lip ? 0.020f : 0.014f) * hr * env;
-        float zut = head_front_z(hs, px, y_ut) - z_l1;
-        float zum = head_front_z(hs, px, y_um) - z_l1 - swell * 1.10f;
-        float zui = head_front_z(hs, px, y_ui) - z_l1 - swell * 0.85f;
-        float zli = head_front_z(hs, px, y_li) - z_l1 - swell * 0.95f;
-        float zlm = head_front_z(hs, px, y_lm) - z_l1 - swell * 1.32f;
-        float zlb = head_front_z(hs, px, y_lb) - z_l1;
+        float sw_u = hr * (anime ? 0.022f : (0.042f + 0.010f * fem)) * env * tub;
+        float sw_l = hr * (anime ? 0.024f : (0.046f + 0.011f * fem)) * env * pil;
+        float corner_tuck = (1.0f - env) * 0.010f * hr;
+        float zut = head_front_z(hs, px, y_ut) + 0.0015f * hr + corner_tuck;
+        float zum = head_front_z(hs, px, y_um) - sw_u * 1.06f + corner_tuck;
+        float zui = head_front_z(hs, px, y_ui) - sw_u * 0.82f + corner_tuck;
+        float zli = head_front_z(hs, px, y_li) - sw_l * 0.78f + corner_tuck;
+        float zlm = head_front_z(hs, px, y_lm) - sw_l * 1.12f + corner_tuck;
+        float zlu = head_front_z(hs, px, y_lu) - sw_l * 0.56f + corner_tuck;
+        float zlb = head_front_z(hs, px, y_lb) + 0.0015f * hr + corner_tuck;
+        float z_in_tuck = head_front_z(hs, px, my + dy) + (expr_smile || expr_surp ? 0.014f : -0.006f) * hr * env + corner_tuck;
 
-        float fade = 0.54f + 0.46f * sqrtf(env);
-        eng_vec4_t cu = {eng_lerpf(dna->skin_rgb.x, lip_up_c.x, fade), eng_lerpf(dna->skin_rgb.y, lip_up_c.y, fade), eng_lerpf(dna->skin_rgb.z, lip_up_c.z, fade), 1.0f};
-        eng_vec4_t cl = {eng_lerpf(dna->skin_rgb.x, lip_lo_c.x, fade), eng_lerpf(dna->skin_rgb.y, lip_lo_c.y, fade), eng_lerpf(dna->skin_rgb.z, lip_lo_c.z, fade), 1.0f};
-        if (wood) { cu = lip_up_c; cl = lip_lo_c; }
+        /* 4-row Upper Lip tube: top vermilion border -> Cupid's bow crest -> lower lip face -> inner wet tuck */
+        ul_pts[0][k] = eng_v3(px, y_ut, zut);
+        ul_pts[1][k] = eng_v3(px, y_um, zum);
+        ul_pts[2][k] = eng_v3(px, y_ui, zui);
+        ul_pts[3][k] = eng_v3(px, y_ui + 0.003f * hr * env, z_in_tuck);
 
-        v_ut[k] = hmesh_push_v(ctx->md, eng_v3(px, y_ut, zut), hi_lip ? n_up_r : n_up, lip_uv, lip_uv, shade_col(ctx, cu, eng_v3(px, y_ut, zut), n_up, 1.0f),  HB_JAW, HB_HEAD, 0.85f);
-        v_ui[k] = hmesh_push_v(ctx->md, eng_v3(px, y_ui, zui), n_up,                   lip_uv, lip_uv, shade_col(ctx, cu, eng_v3(px, y_ui, zui), n_up, 0.95f), HB_JAW, HB_HEAD, 0.85f);
-        v_li[k] = hmesh_push_v(ctx->md, eng_v3(px, y_li, zli), n_lo,                   lip_uv, lip_uv, shade_col(ctx, cl, eng_v3(px, y_li, zli), n_lo, 1.03f), HB_JAW, HB_HEAD, 0.85f);
-        v_lb[k] = hmesh_push_v(ctx->md, eng_v3(px, y_lb, zlb), hi_lip ? n_lo_b : n_lo, lip_uv, lip_uv, shade_col(ctx, cl, eng_v3(px, y_lb, zlb), n_lo, 0.96f), HB_JAW, HB_HEAD, 0.85f);
-        if (hi_lip) {
-            v_um[k] = hmesh_push_v(ctx->md, eng_v3(px, y_um, zum), n_up, lip_uv, lip_uv, shade_col(ctx, cu, eng_v3(px, y_um, zum), n_up, 1.02f), HB_JAW, HB_HEAD, 0.85f);
-            v_lm[k] = hmesh_push_v(ctx->md, eng_v3(px, y_lm, zlm), n_lo, lip_uv, lip_uv, shade_col(ctx, cl, eng_v3(px, y_lm, zlm), n_lo, 1.06f), HB_JAW, HB_HEAD, 0.85f);
-        }
+        /* 5-row Lower Lip pillow: inner wet tuck -> upward catchlight shelf -> full crest -> under-roll -> mentolabial weld */
+        ll_pts[0][k] = eng_v3(px, y_li - 0.003f * hr * env, z_in_tuck);
+        ll_pts[1][k] = eng_v3(px, y_li, zli);
+        ll_pts[2][k] = eng_v3(px, y_lm, zlm);
+        ll_pts[3][k] = eng_v3(px, y_lu, zlu);
+        ll_pts[4][k] = eng_v3(px, y_lb, zlb);
 
-        float zor = head_front_z(hs, px, my + dy) - z_pad - 0.004f * hr;
-        o_ui[k] = hmesh_push_v(ctx->md, eng_v3(px, y_ui, zor), n_in, 0.96f, 0.96f, oral_c, HB_JAW, HB_HEAD, 0.85f);
-        o_li[k] = hmesh_push_v(ctx->md, eng_v3(px, y_li, zor), n_in, 0.96f, 0.96f, oral_c, HB_JAW, HB_HEAD, 0.85f);
+        float fade = 0.55f + 0.45f * sqrtf(env);
+        cu_arr[k] = wood ? lip_up_c : (eng_vec4_t){eng_lerpf(dna->skin_rgb.x, lip_up_c.x, fade), eng_lerpf(dna->skin_rgb.y, lip_up_c.y, fade), eng_lerpf(dna->skin_rgb.z, lip_up_c.z, fade), 1.0f};
+        cl_arr[k] = wood ? lip_lo_c : (eng_vec4_t){eng_lerpf(dna->skin_rgb.x, lip_lo_c.x, fade), eng_lerpf(dna->skin_rgb.y, lip_lo_c.y, fade), eng_lerpf(dna->skin_rgb.z, lip_lo_c.z, fade), 1.0f};
+
+        /* Recessed Dark Oral Cavity + Curved 3D Upper Teeth Arch tucked cleanly behind rolled lips */
+        float zor = head_front_z(hs, px, my + dy) + ((expr_smile || expr_surp) ? 0.010f : -0.009f) * hr * env - 0.002f * hr;
+        eng_vec3_t n_in = eng_v3_norm(eng_v3(u * 0.25f, 0.0f, -0.96f));
+        o_ui[k] = hmesh_push_v(ctx->md, eng_v3(px, y_ui + 0.003f * hr * env, zor), n_in, 0.96f, 0.96f, oral_c, HB_JAW, HB_HEAD, 0.85f);
+        o_li[k] = hmesh_push_v(ctx->md, eng_v3(px, y_li - 0.003f * hr * env, zor), n_in, 0.96f, 0.96f, oral_c, HB_JAW, HB_HEAD, 0.85f);
         if (expr_smile) {
-            float t_env = fmaxf(0.0f, 1.0f - (u / 0.56f) * (u / 0.56f));
-            float yt_lo = eng_lerpf(y_ui, y_li, 0.58f * t_env);
-            float zth = zor - 0.003f * hr;
-            t_top[k] = hmesh_push_v(ctx->md, eng_v3(px, y_ui, zth), n_in, gloss_uv, gloss_uv, teeth_c, HB_JAW, HB_HEAD, 0.85f);
-            t_bot[k] = hmesh_push_v(ctx->md, eng_v3(px, yt_lo, zth), n_in, gloss_uv, gloss_uv, teeth_c, HB_JAW, HB_HEAD, 0.85f);
+            float t_env = fmaxf(0.0f, 1.0f - (u / 0.58f) * (u / 0.58f));
+            float yt_lo = eng_lerpf(y_ui, y_li, 0.62f * t_env);
+            float zth = zor - 0.010f * hr * t_env;
+            eng_vec4_t tc_hi = {teeth_c.x * 0.84f, teeth_c.y * 0.83f, teeth_c.z * 0.82f, 1.0f};
+            t_top[k] = hmesh_push_v(ctx->md, eng_v3(px, y_ui + 0.002f * hr, zth), n_in, gloss_uv, gloss_uv, tc_hi, HB_JAW, HB_HEAD, 0.85f);
+            t_bot[k] = hmesh_push_v(ctx->md, eng_v3(px, yt_lo, zth - 0.002f * hr), n_in, gloss_uv, gloss_uv, teeth_c, HB_JAW, HB_HEAD, 0.85f);
+        }
+    }
+    float ul_ao_r[4] = { 1.02f, 1.00f, 0.88f, 0.55f };
+    for (int r = 0; r < 4; r++) {
+        int rp = r > 0 ? r - 1 : 0, rn = r < 3 ? r + 1 : 3;
+        for (int k = 0; k <= nm; k++) {
+            int kp = k > 0 ? k - 1 : 0, kn = k < nm ? k + 1 : nm;
+            eng_vec3_t du = eng_v3_sub(ul_pts[r][kn], ul_pts[r][kp]);
+            eng_vec3_t dv = eng_v3_sub(ul_pts[rn][k], ul_pts[rp][k]);
+            eng_vec3_t n = eng_v3_cross(du, dv);
+            n = eng_v3_norm(eng_v3_len(n) > 1e-7f ? n : eng_v3(0.0f, r < 2 ? 0.25f : -0.55f, -0.82f));
+            ul_nrm[r][k] = n;
+            ul_vid[r][k] = hmesh_push_v(ctx->md, ul_pts[r][k], n, lip_uv, lip_uv,
+                                        shade_col(ctx, cu_arr[k], ul_pts[r][k], n, ul_ao_r[r]), HB_JAW, HB_HEAD, 0.85f);
+        }
+    }
+    float ll_ao_r[5] = { 0.60f, 1.06f, 1.04f, 0.82f, 0.90f };
+    for (int r = 0; r < 5; r++) {
+        int rp = r > 0 ? r - 1 : 0, rn = r < 4 ? r + 1 : 4;
+        for (int k = 0; k <= nm; k++) {
+            int kp = k > 0 ? k - 1 : 0, kn = k < nm ? k + 1 : nm;
+            eng_vec3_t du = eng_v3_sub(ll_pts[r][kn], ll_pts[r][kp]);
+            eng_vec3_t dv = eng_v3_sub(ll_pts[rn][k], ll_pts[rp][k]);
+            eng_vec3_t n = eng_v3_cross(du, dv);
+            n = eng_v3_norm(eng_v3_len(n) > 1e-7f ? n : eng_v3(0.0f, r <= 1 ? 0.58f : -0.50f, -0.82f));
+            ll_nrm[r][k] = n;
+            ll_vid[r][k] = hmesh_push_v(ctx->md, ll_pts[r][k], n, lip_uv, lip_uv,
+                                        shade_col(ctx, cl_arr[k], ll_pts[r][k], n, ll_ao_r[r]), HB_JAW, HB_HEAD, 0.85f);
         }
     }
     int th_pad = nm / 5;
     for (int k = 0; k < nm; k++) {
-        if (hi_lip) {
-            push_front_tri(ctx->md, v_um[k], v_ut[k], v_um[k + 1]);
-            push_front_tri(ctx->md, v_um[k + 1], v_ut[k], v_ut[k + 1]);
-            push_front_tri(ctx->md, v_ui[k], v_um[k], v_ui[k + 1]);
-            push_front_tri(ctx->md, v_ui[k + 1], v_um[k], v_um[k + 1]);
-            push_front_tri(ctx->md, v_lm[k], v_li[k], v_lm[k + 1]);
-            push_front_tri(ctx->md, v_lm[k + 1], v_li[k], v_li[k + 1]);
-            push_front_tri(ctx->md, v_lb[k], v_lm[k], v_lb[k + 1]);
-            push_front_tri(ctx->md, v_lb[k + 1], v_lm[k], v_lm[k + 1]);
-        } else {
-            push_front_tri(ctx->md, v_ui[k], v_ut[k], v_ui[k + 1]);
-            push_front_tri(ctx->md, v_ui[k + 1], v_ut[k], v_ut[k + 1]);
-            push_front_tri(ctx->md, v_lb[k], v_li[k], v_lb[k + 1]);
-            push_front_tri(ctx->md, v_lb[k + 1], v_li[k], v_li[k + 1]);
+        for (int r = 0; r < 3; r++) {
+            eng_vec3_t nr = eng_v3_norm(eng_v3_add(ul_nrm[r][k], ul_nrm[r + 1][k]));
+            push_oriented_tri(ctx->md, ul_vid[r][k], ul_vid[r + 1][k], ul_vid[r][k + 1], nr);
+            push_oriented_tri(ctx->md, ul_vid[r][k + 1], ul_vid[r + 1][k], ul_vid[r + 1][k + 1], nr);
+        }
+        for (int r = 0; r < 4; r++) {
+            eng_vec3_t nr = eng_v3_norm(eng_v3_add(ll_nrm[r][k], ll_nrm[r + 1][k]));
+            push_oriented_tri(ctx->md, ll_vid[r][k], ll_vid[r + 1][k], ll_vid[r][k + 1], nr);
+            push_oriented_tri(ctx->md, ll_vid[r][k + 1], ll_vid[r + 1][k], ll_vid[r + 1][k + 1], nr);
         }
         push_front_tri(ctx->md, o_li[k], o_ui[k], o_li[k + 1]);
         push_front_tri(ctx->md, o_li[k + 1], o_ui[k], o_ui[k + 1]);
@@ -1589,9 +1692,9 @@ static void append_face_features(const hbuild_ctx_t *ctx, const eng_human_dna_t 
                       : (strcmp(ac, "monocle") == 0 ? (eng_vec4_t){0.92f, 0.76f, 0.26f, 1.0f}
                                                     : (eng_vec4_t){0.14f, 0.15f, 0.19f, 1.0f});
         int start = (strcmp(ac, "glasses") == 0) ? 0 : 1;
-        float rx_o = ew * 1.24f, ry_o = eh * 1.38f;
+        float rx_o = ew * 1.24f, ry_o = eh * 1.42f;
         float rim_t = hr * 0.028f;
-        float gz = head_front_z(hs, hc.x + ex_mag * 0.6f, ey) - hr * 0.065f;
+        float gz = head_front_z(hs, hc.x + ex_mag * 0.6f, ey) - hr * 0.140f;
         eng_vec3_t gn = eng_v3(0.0f, 0.0f, -1.0f);
         for (int s = start; s < 2; s++) {
             float gx = hc.x + (s == 0 ? -1.0f : 1.0f) * ex_mag;
@@ -2074,15 +2177,13 @@ static void synth_human_atlas(const eng_human_dna_t *dna, int sz, uint8_t *al, u
     uint32_t pseed = (uint32_t)(dna->seed ^ 0x504F5245ull);
 
     /* Precompute 1D Gaussian LUTs for face chromophore zones -> zero inner-loop expf() on 1024x1024! */
-    float fx_chk[513], fy_chk[513], fx_orb[513], fy_orb[513], fx_tz[513];
+    float fx_chk[513], fy_chk[513], fx_tz[513];
     int lcap = half <= 512 ? half : 512;
     for (int i = 0; i < lcap; i++) {
         float t = (((float)i + 0.5f) / (float)half) * 2.0f - 1.0f;
         float at = fabsf(t);
         fx_chk[i] = expf(-(at - 0.26f) * (at - 0.26f) * 20.0f);
         fy_chk[i] = expf(-(t - 0.14f) * (t - 0.14f) * 20.0f);
-        fx_orb[i] = expf(-(at - 0.18f) * (at - 0.18f) * 42.0f);
-        fy_orb[i] = expf(-(t + 0.08f) * (t + 0.08f) * 42.0f);
         fx_tz[i]  = expf(-t * t * 10.0f);
     }
 
@@ -2097,10 +2198,9 @@ static void synth_human_atlas(const eng_human_dna_t *dna, int sz, uint8_t *al, u
                 float fx = (u - 0.25f) / 0.25f;
                 float cheek = fx_chk[lx] * fy_chk[ly];
                 float blush = (anime || dna->style == ENG_HUMAN_CARICATURE) ? 0.14f : (0.055f + 0.045f * dna->sex_bias);
-                float orb = fx_orb[lx] * fy_orb[ly];
-                float r = dna->skin_rgb.x * (1.0f - 0.06f * orb) + blush * cheek;
-                float g = dna->skin_rgb.y * (1.0f - 0.08f * orb) - blush * 0.40f * cheek;
-                float b = dna->skin_rgb.z * (1.0f - 0.07f * orb) - blush * 0.40f * cheek;
+                float r = dna->skin_rgb.x + blush * cheek;
+                float g = dna->skin_rgb.y - blush * 0.40f * cheek;
+                float b = dna->skin_rgb.z - blush * 0.40f * cheek;
                 float nx = 0.0f, ny = 0.0f, rough = 0.56f;
                 float sss = skin_sss_base;
 
@@ -2128,10 +2228,14 @@ static void synth_human_atlas(const eng_human_dna_t *dna, int sz, uint8_t *al, u
                     nx = (p0 - px1) * 0.28f;
                     ny = (p0 - py1) * 0.28f;
                     float tzone = fx_tz[lx] * (fy < 0.22f ? 1.0f : 0.4f);
-                    rough = eng_lerpf(0.54f, 0.36f, tzone) + (1.0f - p0) * 0.05f;
+                    rough = eng_lerpf(0.56f, 0.45f, tzone) + (1.0f - p0) * 0.05f;
                 }
-                if (strcmp(dna->beard, "stubble") == 0 && fy > 0.26f && fabsf(fx) < 0.34f && ((x ^ y) & 1)) {
-                    r *= 0.70f; g *= 0.70f; b *= 0.70f; rough = 0.74f;
+                if (strcmp(dna->beard, "stubble") == 0 && fy > 0.34f && fabsf(fx) < 0.38f) {
+                    float st_y = eng_clampf((fy - 0.34f) / 0.14f, 0.0f, 1.0f);
+                    float st_x = eng_clampf((0.38f - fabsf(fx)) / 0.12f, 0.0f, 1.0f);
+                    float st_w = st_y * st_x * (((x ^ y) & 1) ? 0.16f : 0.06f);
+                    r *= (1.0f - st_w); g *= (1.0f - st_w); b *= (1.0f - st_w);
+                    rough = eng_lerpf(rough, 0.72f, st_y * st_x);
                 }
                 put_px_sss(al, pb, sz, x, y, r, g, b, nx, ny, rough, sss);
             } else if (x >= half && y < half) {
