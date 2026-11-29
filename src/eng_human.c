@@ -51,16 +51,16 @@ typedef struct {
 
 static const human_style_spec_t k_styles[ENG_HUMAN_STYLE_COUNT] = {
     /* name                heads  shld  waist hip   limb  hand  foot  caric sl  joint              shade               atlas  near   asz  outl    plinth */
-    {"realistic_lowres",   7.5f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 0.00f, 8, HJOINT_CONTINUOUS, HSHADE_SMOOTH,      true,  false, 128, 0.000f, false},
-    {"caricature",         6.2f, 1.08f, 0.96f, 1.04f, 0.96f, 1.24f, 1.22f, 0.85f, 8, HJOINT_CONTINUOUS, HSHADE_SMOOTH,      true,  false, 128, 0.000f, false},
-    {"ps1_retro",          7.0f, 1.02f, 1.00f, 1.00f, 1.04f, 1.06f, 1.08f, 0.08f, 6, HJOINT_SEGMENTED,  HSHADE_SMOOTH,      true,  true,   64, 0.000f, false},
-    {"faceted_crystal",    7.2f, 1.04f, 0.94f, 0.98f, 0.96f, 1.02f, 1.04f, 0.05f, 5, HJOINT_CONTINUOUS, HSHADE_FLAT,        false, false,  64, 0.000f, false},
-    {"heroic_comic",       8.2f, 1.28f, 0.84f, 0.96f, 1.14f, 1.28f, 1.24f, 0.25f, 8, HJOINT_CONTINUOUS, HSHADE_SMOOTH,      true,  false, 128, 0.000f, false},
-    {"chibi_tactics",      2.8f, 0.92f, 1.10f, 1.12f, 1.16f, 1.32f, 1.38f, 0.20f, 8, HJOINT_CONTINUOUS, HSHADE_CEL,         true,  false, 128, 0.000f, false},
-    {"noir_angular",       8.5f, 1.08f, 0.82f, 0.88f, 0.86f, 1.08f, 1.12f, 0.30f, 5, HJOINT_CONTINUOUS, HSHADE_CHIAROSCURO, false, false,  64, 0.007f, false},
-    {"tabletop_mini",      5.6f, 1.16f, 1.06f, 1.08f, 1.22f, 1.34f, 1.32f, 0.22f, 7, HJOINT_CONTINUOUS, HSHADE_MINI_WASH,   false, false,  64, 0.000f, true },
-    {"anime_cel",          7.0f, 0.94f, 0.88f, 0.96f, 0.90f, 1.00f, 1.05f, 0.12f, 8, HJOINT_CONTINUOUS, HSHADE_CEL,         true,  false, 128, 0.009f, false},
-    {"wooden_mannequin",   7.5f, 1.00f, 0.94f, 0.98f, 0.94f, 1.00f, 1.00f, 0.00f, 8, HJOINT_BALL,       HSHADE_SMOOTH,      false, false,  64, 0.000f, false}
+    {"realistic_lowres",   7.5f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 0.00f, 10, HJOINT_CONTINUOUS, HSHADE_SMOOTH,      true,  false, 128, 0.000f, false},
+    {"caricature",         5.8f, 1.12f, 0.94f, 1.06f, 0.96f, 1.28f, 1.24f, 0.88f, 10, HJOINT_CONTINUOUS, HSHADE_SMOOTH,      true,  false, 128, 0.000f, false},
+    {"ps1_retro",          7.0f, 1.02f, 1.00f, 1.00f, 1.04f, 1.06f, 1.08f, 0.08f,  6, HJOINT_SEGMENTED,  HSHADE_SMOOTH,      true,  true,   64, 0.000f, false},
+    {"faceted_crystal",    7.2f, 1.04f, 0.94f, 0.98f, 0.96f, 1.02f, 1.04f, 0.05f,  5, HJOINT_CONTINUOUS, HSHADE_FLAT,        false, false,  64, 0.000f, false},
+    {"heroic_comic",       8.3f, 1.34f, 0.78f, 0.94f, 1.16f, 1.24f, 1.22f, 0.25f, 10, HJOINT_CONTINUOUS, HSHADE_SMOOTH,      true,  false, 128, 0.007f, false},
+    {"chibi_tactics",      2.7f, 0.90f, 1.08f, 1.12f, 1.14f, 1.24f, 1.34f, 0.20f, 10, HJOINT_CONTINUOUS, HSHADE_CEL,         true,  false, 128, 0.008f, false},
+    {"noir_angular",       8.6f, 1.10f, 0.80f, 0.86f, 0.86f, 1.08f, 1.12f, 0.30f,  5, HJOINT_CONTINUOUS, HSHADE_CHIAROSCURO, false, false,  64, 0.011f, false},
+    {"tabletop_mini",      5.4f, 1.18f, 1.06f, 1.08f, 1.24f, 1.34f, 1.34f, 0.22f,  8, HJOINT_CONTINUOUS, HSHADE_MINI_WASH,   false, false,  64, 0.000f, true },
+    {"anime_cel",          7.0f, 0.92f, 0.84f, 0.96f, 0.88f, 0.96f, 1.04f, 0.12f, 10, HJOINT_CONTINUOUS, HSHADE_CEL,         true,  false, 128, 0.011f, false},
+    {"wooden_mannequin",   7.5f, 1.00f, 0.94f, 0.98f, 0.94f, 1.00f, 1.00f, 0.00f, 10, HJOINT_BALL,       HSHADE_SMOOTH,      false, false,  64, 0.000f, false}
 };
 
 const char *eng_human_style_name(eng_human_style_t style) {
@@ -370,96 +370,116 @@ static eng_vec4_t shade_col(const hbuild_ctx_t *ctx, eng_vec4_t c, eng_vec3_t po
     return (eng_vec4_t){eng_clampf(c.x * g, 0.0f, 1.0f), eng_clampf(c.y * g, 0.0f, 1.0f), eng_clampf(c.z * g, 0.0f, 1.0f), c.w};
 }
 
-static void emit_quad(const hbuild_ctx_t *ctx,
-                      eng_vec3_t p00, eng_vec3_t p01, eng_vec3_t p11, eng_vec3_t p10,
-                      eng_vec3_t n00, eng_vec3_t n01, eng_vec3_t n11, eng_vec3_t n10,
-                      float u0, float u1, float v0, float v1,
-                      eng_vec4_t c00, eng_vec4_t c01, eng_vec4_t c11, eng_vec4_t c10,
-                      uint8_t b0a, uint8_t b1a, float wa,
-                      uint8_t b0b, uint8_t b1b, float wb) {
-    if (ctx->shade_mode == HSHADE_FLAT) {
-        /* Unwelded per-triangle flat normals with micro-facet luminance crispness */
-        eng_vec3_t fn1 = eng_v3_norm(eng_v3_cross(eng_v3_sub(p01, p00), eng_v3_sub(p10, p00)));
-        eng_vec3_t fn2 = eng_v3_norm(eng_v3_cross(eng_v3_sub(p11, p01), eng_v3_sub(p10, p01)));
-        eng_vec4_t f1 = shade_col(ctx, c00, p00, fn1, 0.96f);
-        eng_vec4_t f2 = shade_col(ctx, c01, p01, fn2, 1.04f);
-        uint32_t i0 = hmesh_push_v(ctx->md, p00, fn1, u0, v0, f1, b0a, b1a, wa);
-        uint32_t i1 = hmesh_push_v(ctx->md, p01, fn1, u0, v1, f1, b0b, b1b, wb);
-        uint32_t i2 = hmesh_push_v(ctx->md, p10, fn1, u1, v0, f1, b0a, b1a, wa);
-        hmesh_push_tri(ctx->md, i0, i1, i2);
-        uint32_t j0 = hmesh_push_v(ctx->md, p01, fn2, u0, v1, f2, b0b, b1b, wb);
-        uint32_t j1 = hmesh_push_v(ctx->md, p11, fn2, u1, v1, f2, b0b, b1b, wb);
-        uint32_t j2 = hmesh_push_v(ctx->md, p10, fn2, u1, v0, f2, b0a, b1a, wa);
-        hmesh_push_tri(ctx->md, j0, j1, j2);
-    } else {
-        uint32_t a = hmesh_push_v(ctx->md, p00, n00, u0, v0, shade_col(ctx, c00, p00, n00, 1.0f), b0a, b1a, wa);
-        uint32_t b = hmesh_push_v(ctx->md, p01, n01, u0, v1, shade_col(ctx, c01, p01, n01, 1.0f), b0b, b1b, wb);
-        uint32_t c = hmesh_push_v(ctx->md, p11, n11, u1, v1, shade_col(ctx, c11, p11, n11, 1.0f), b0b, b1b, wb);
-        uint32_t d = hmesh_push_v(ctx->md, p10, n10, u1, v0, shade_col(ctx, c10, p10, n10, 1.0f), b0a, b1a, wa);
-        hmesh_push_tri(ctx->md, a, b, d);
-        hmesh_push_tri(ctx->md, b, c, d);
-    }
+static void emit_flat_quad(const hbuild_ctx_t *ctx,
+                           eng_vec3_t p00, eng_vec3_t p01, eng_vec3_t p11, eng_vec3_t p10,
+                           float u0, float u1, float v0, float v1,
+                           eng_vec4_t c00, eng_vec4_t c01,
+                           uint8_t b0a, uint8_t b1a, float wa,
+                           uint8_t b0b, uint8_t b1b, float wb) {
+    /* Unwelded per-triangle flat normals with crisp jewel micro-facet luminance contrast */
+    eng_vec3_t fn1 = eng_v3_norm(eng_v3_cross(eng_v3_sub(p01, p00), eng_v3_sub(p10, p00)));
+    eng_vec3_t fn2 = eng_v3_norm(eng_v3_cross(eng_v3_sub(p11, p01), eng_v3_sub(p10, p01)));
+    eng_vec4_t f1 = shade_col(ctx, c00, p00, fn1, 0.90f);
+    eng_vec4_t f2 = shade_col(ctx, c01, p01, fn2, 1.10f);
+    uint32_t i0 = hmesh_push_v(ctx->md, p00, fn1, u0, v0, f1, b0a, b1a, wa);
+    uint32_t i1 = hmesh_push_v(ctx->md, p01, fn1, u0, v1, f1, b0b, b1b, wb);
+    uint32_t i2 = hmesh_push_v(ctx->md, p10, fn1, u1, v0, f1, b0a, b1a, wa);
+    hmesh_push_tri(ctx->md, i0, i1, i2);
+    uint32_t j0 = hmesh_push_v(ctx->md, p01, fn2, u0, v1, f2, b0b, b1b, wb);
+    uint32_t j1 = hmesh_push_v(ctx->md, p11, fn2, u1, v1, f2, b0b, b1b, wb);
+    uint32_t j2 = hmesh_push_v(ctx->md, p10, fn2, u1, v0, f2, b0a, b1a, wa);
+    hmesh_push_tri(ctx->md, j0, j1, j2);
 }
 
 /* Sweep parametric superellipse rings vertically (+Y) with -Z as front (u_norm=0.5). */
 static void append_lofted_tube(const hbuild_ctx_t *ctx, const loft_ring_t *rings, int count,
                                float u_lo, float u_hi, bool cap_bot, bool cap_top) {
-    if (count < 2) return;
+    if (count < 2 || count > 16) return;
     int sl = ctx->slices < 4 ? 4 : (ctx->slices > 12 ? 12 : ctx->slices);
-    for (int r = 0; r < count - 1; r++) {
-        const loft_ring_t *r0 = &rings[r];
-        const loft_ring_t *r1 = &rings[r + 1];
+
+    eng_vec3_t pts[16][13];
+    float angs[13];
+    for (int i = 0; i <= sl; i++) {
+        angs[i] = ((float)i / (float)sl - 0.5f) * 2.0f * ENG_HUMAN_PI;
+    }
+    for (int r = 0; r < count; r++) {
+        const loft_ring_t *rr = &rings[r];
         for (int i = 0; i < sl; i++) {
-            float t0 = (float)i / (float)sl;
-            float t1 = (float)(i + 1) / (float)sl;
-            float a0 = (t0 - 0.5f) * 2.0f * ENG_HUMAN_PI;
-            float a1 = (t1 - 0.5f) * 2.0f * ENG_HUMAN_PI;
-            float s0 = sinf(a0), c0 = -cosf(a0);
-            float s1 = sinf(a1), c1 = -cosf(a1);
-            float sq0 = 1.0f + r0->squircle * 0.14f * fabsf(s0 * c0);
-            float sq1 = 1.0f + r1->squircle * 0.14f * fabsf(s1 * c1);
+            float s = sinf(angs[i]), c = -cosf(angs[i]);
+            float sq = 1.0f + rr->squircle * 0.14f * fabsf(s * c);
+            pts[r][i] = eng_v3(rr->center.x + s * rr->rx * sq, rr->center.y, rr->center.z + c * rr->rz * sq);
+        }
+        pts[r][sl] = pts[r][0];
+    }
 
-            eng_vec3_t p00 = eng_v3(r0->center.x + s0 * r0->rx * sq0, r0->center.y, r0->center.z + c0 * r0->rz * sq0);
-            eng_vec3_t p10 = eng_v3(r0->center.x + s1 * r0->rx * sq0, r0->center.y, r0->center.z + c1 * r0->rz * sq0);
-            eng_vec3_t p01 = eng_v3(r1->center.x + s0 * r1->rx * sq1, r1->center.y, r1->center.z + c0 * r1->rz * sq1);
-            eng_vec3_t p11 = eng_v3(r1->center.x + s1 * r1->rx * sq1, r1->center.y, r1->center.z + c1 * r1->rz * sq1);
-
-            eng_vec3_t n0 = eng_v3_norm(eng_v3(s0 / fmaxf(r0->rx, 0.01f), 0.0f, c0 / fmaxf(r0->rz, 0.01f)));
-            eng_vec3_t n1 = eng_v3_norm(eng_v3(s1 / fmaxf(r0->rx, 0.01f), 0.0f, c1 / fmaxf(r0->rz, 0.01f)));
-            float u0 = eng_lerpf(u_lo, u_hi, t0);
-            float u1 = eng_lerpf(u_lo, u_hi, t1);
-            emit_quad(ctx, p00, p01, p11, p10, n0, n0, n1, n1,
-                      u0, u1, r0->uv_v, r1->uv_v,
-                      r0->color, r1->color, r1->color, r0->color,
-                      r0->b0, r0->b1, r0->w0, r1->b0, r1->b1, r1->w0);
+    if (ctx->shade_mode == HSHADE_FLAT) {
+        for (int r = 0; r < count - 1; r++) {
+            const loft_ring_t *r0 = &rings[r];
+            const loft_ring_t *r1 = &rings[r + 1];
+            for (int i = 0; i < sl; i++) {
+                float u0 = eng_lerpf(u_lo, u_hi, (float)i / (float)sl);
+                float u1 = eng_lerpf(u_lo, u_hi, (float)(i + 1) / (float)sl);
+                emit_flat_quad(ctx, pts[r][i], pts[r + 1][i], pts[r + 1][i + 1], pts[r][i + 1],
+                               u0, u1, r0->uv_v, r1->uv_v, r0->color, r1->color,
+                               r0->b0, r0->b1, r0->w0, r1->b0, r1->b1, r1->w0);
+            }
+        }
+    } else {
+        /* Watertight indexed shared-vertex grid with true 3D slope normals (zero seam cracks) */
+        uint32_t base = (uint32_t)ctx->md->vert_count;
+        int stride = sl + 1;
+        for (int r = 0; r < count; r++) {
+            const loft_ring_t *rr = &rings[r];
+            int rp = (r > 0) ? r - 1 : r;
+            int rn = (r + 1 < count) ? r + 1 : r;
+            float rx_s = fmaxf(rr->rx, 0.005f);
+            float rz_s = fmaxf(rr->rz, 0.005f);
+            for (int i = 0; i <= sl; i++) {
+                float t = (float)i / (float)sl;
+                float a = angs[i < sl ? i : 0];
+                eng_vec3_t tu = eng_v3(cosf(a) * rx_s, 0.0f, sinf(a) * rz_s);
+                eng_vec3_t tv = eng_v3_sub(pts[rn][i], pts[rp][i]);
+                eng_vec3_t n = eng_v3_cross(tv, tu);
+                n = eng_v3_norm(eng_v3_len(n) > 1e-5f ? n : eng_v3(sinf(a), 0.0f, -cosf(a)));
+                float u = eng_lerpf(u_lo, u_hi, t);
+                hmesh_push_v(ctx->md, pts[r][i], n, u, rr->uv_v, shade_col(ctx, rr->color, pts[r][i], n, 1.0f),
+                             rr->b0, rr->b1, rr->w0);
+            }
+        }
+        for (int r = 0; r < count - 1; r++) {
+            for (int i = 0; i < sl; i++) {
+                uint32_t a = base + (uint32_t)(r * stride + i);
+                uint32_t b = base + (uint32_t)((r + 1) * stride + i);
+                uint32_t c = b + 1u;
+                uint32_t d = a + 1u;
+                hmesh_push_tri(ctx->md, a, b, d);
+                hmesh_push_tri(ctx->md, b, c, d);
+            }
         }
     }
+
     if (cap_bot) {
         const loft_ring_t *rb = &rings[0];
         eng_vec4_t cc = shade_col(ctx, rb->color, rb->center, eng_v3(0, -1, 0), 0.85f);
         uint32_t ctr = hmesh_push_v(ctx->md, rb->center, eng_v3(0, -1, 0), u_lo, rb->uv_v, cc, rb->b0, rb->b1, rb->w0);
+        uint32_t rim = (uint32_t)ctx->md->vert_count;
         for (int i = 0; i < sl; i++) {
-            float a0 = ((float)i / (float)sl - 0.5f) * 2.0f * ENG_HUMAN_PI;
-            float a1 = ((float)(i + 1) / (float)sl - 0.5f) * 2.0f * ENG_HUMAN_PI;
-            eng_vec3_t p0 = eng_v3(rb->center.x + sinf(a0) * rb->rx, rb->center.y, rb->center.z - cosf(a0) * rb->rz);
-            eng_vec3_t p1 = eng_v3(rb->center.x + sinf(a1) * rb->rx, rb->center.y, rb->center.z - cosf(a1) * rb->rz);
-            uint32_t v0 = hmesh_push_v(ctx->md, p0, eng_v3(0, -1, 0), u_lo, rb->uv_v, cc, rb->b0, rb->b1, rb->w0);
-            uint32_t v1 = hmesh_push_v(ctx->md, p1, eng_v3(0, -1, 0), u_hi, rb->uv_v, cc, rb->b0, rb->b1, rb->w0);
-            hmesh_push_tri(ctx->md, ctr, v0, v1);
+            hmesh_push_v(ctx->md, pts[0][i], eng_v3(0, -1, 0), u_lo, rb->uv_v, cc, rb->b0, rb->b1, rb->w0);
+        }
+        for (int i = 0; i < sl; i++) {
+            hmesh_push_tri(ctx->md, ctr, rim + (uint32_t)i, rim + (uint32_t)((i + 1) % sl));
         }
     }
     if (cap_top) {
         const loft_ring_t *rt = &rings[count - 1];
         eng_vec4_t cc = shade_col(ctx, rt->color, rt->center, eng_v3(0, 1, 0), 1.04f);
         uint32_t ctr = hmesh_push_v(ctx->md, rt->center, eng_v3(0, 1, 0), u_lo, rt->uv_v, cc, rt->b0, rt->b1, rt->w0);
+        uint32_t rim = (uint32_t)ctx->md->vert_count;
         for (int i = 0; i < sl; i++) {
-            float a0 = ((float)i / (float)sl - 0.5f) * 2.0f * ENG_HUMAN_PI;
-            float a1 = ((float)(i + 1) / (float)sl - 0.5f) * 2.0f * ENG_HUMAN_PI;
-            eng_vec3_t p0 = eng_v3(rt->center.x + sinf(a0) * rt->rx, rt->center.y, rt->center.z - cosf(a0) * rt->rz);
-            eng_vec3_t p1 = eng_v3(rt->center.x + sinf(a1) * rt->rx, rt->center.y, rt->center.z - cosf(a1) * rt->rz);
-            uint32_t v0 = hmesh_push_v(ctx->md, p0, eng_v3(0, 1, 0), u_lo, rt->uv_v, cc, rt->b0, rt->b1, rt->w0);
-            uint32_t v1 = hmesh_push_v(ctx->md, p1, eng_v3(0, 1, 0), u_hi, rt->uv_v, cc, rt->b0, rt->b1, rt->w0);
-            hmesh_push_tri(ctx->md, ctr, v1, v0);
+            hmesh_push_v(ctx->md, pts[count - 1][i], eng_v3(0, 1, 0), u_lo, rt->uv_v, cc, rt->b0, rt->b1, rt->w0);
+        }
+        for (int i = 0; i < sl; i++) {
+            hmesh_push_tri(ctx->md, ctr, rim + (uint32_t)((i + 1) % sl), rim + (uint32_t)i);
         }
     }
 }
@@ -582,41 +602,51 @@ static void append_sculpted_head(const hbuild_ctx_t *ctx, const eng_human_dna_t 
     hctx.slices = sl;
     append_lofted_tube(&hctx, rings, 7, ctx->use_atlas ? 0.02f : 0.96f, ctx->use_atlas ? 0.48f : 0.96f, true, true);
 
-    /* Sculpted Nose Bridge & Tip protruding along -Z */
-    float nose_proj = hr * eng_clampf(0.24f + 0.18f * nlen, 0.10f, 0.58f);
-    float nose_w    = hr * eng_clampf(0.18f + 0.10f * nwid, 0.09f, 0.36f);
-    float nose_h    = hr * eng_clampf(0.32f + 0.12f * nlen, 0.18f, 0.54f);
-    eng_vec4_t nose_col = skin_vcol;
+    /* Sculpted Nose Bridge & Tip protruding along -Z (always true skin_rgb, never white-swatch!) */
+    eng_vec4_t skin_raw = {dna->skin_rgb.x, dna->skin_rgb.y, dna->skin_rgb.z, 1.0f};
+    float nose_proj = hr * eng_clampf(0.18f + 0.16f * nlen, 0.08f, 0.48f);
+    float nose_w    = hr * eng_clampf(0.13f + 0.08f * nwid, 0.07f, 0.28f);
+    float nose_h    = hr * eng_clampf(0.28f + 0.10f * nlen, 0.16f, 0.46f);
+    eng_vec4_t nose_col = skin_raw;
     if (c_amp > 0.45f) { nose_col.x = eng_clampf(nose_col.x * 1.08f, 0.0f, 1.0f); nose_col.y *= 0.86f; nose_col.z *= 0.84f; }
-    append_skinned_prim_box(ctx,
-                            eng_v3(hc.x, hc.y - hr * 0.04f, hc.z - cr_d * 0.96f - nose_proj * 0.42f),
-                            eng_v3(nose_w, nose_h, nose_proj),
-                            nose_col, HB_HEAD, 0.96f, 0.96f);
+    loft_ring_t nose_r[3] = {
+        {eng_v3(hc.x, hc.y - hr * 0.04f - nose_h * 0.48f, hc.z - cr_d * 0.90f - nose_proj * 0.55f), nose_w * 0.65f, nose_proj * 0.58f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, nose_col, 0.1f},
+        {eng_v3(hc.x, hc.y - hr * 0.04f,                  hc.z - cr_d * 0.92f - nose_proj * 0.42f), nose_w * 0.52f, nose_proj * 0.52f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, nose_col, 0.1f},
+        {eng_v3(hc.x, hc.y - hr * 0.04f + nose_h * 0.52f, hc.z - cr_d * 0.94f - nose_proj * 0.10f), nose_w * 0.34f, nose_proj * 0.24f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, nose_col, 0.1f}
+    };
+    append_lofted_tube(ctx, nose_r, 3, 0.96f, 0.96f, true, true);
 
-    /* Sculpted Ears (+/-X) */
-    float ew = hr * eng_clampf(0.11f + 0.09f * ear_s, 0.06f, 0.28f);
-    float eh = hr * eng_clampf(0.30f + 0.14f * ear_s, 0.18f, 0.52f);
+    /* Sculpted Ears (+/-X) in true skin_rgb */
+    float ew = hr * eng_clampf(0.10f + 0.08f * ear_s, 0.06f, 0.24f);
+    float eh = hr * eng_clampf(0.26f + 0.12f * ear_s, 0.16f, 0.46f);
     for (int s = 0; s < 2; s++) {
-        float sx = (s == 0 ? -1.0f : 1.0f) * (cheek_w * 0.98f + ew * 0.35f);
-        append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y - hr * 0.02f, hc.z + hr * 0.04f),
-                                eng_v3(ew, eh, hr * 0.14f), skin_vcol, HB_HEAD, 0.96f, 0.96f);
+        float sx = (s == 0 ? -1.0f : 1.0f) * (cheek_w * 0.94f + ew * 0.25f);
+        loft_ring_t ear_r[3] = {
+            {eng_v3(hc.x + sx, hc.y - eh * 0.48f, hc.z + hr * 0.04f), ew * 0.42f, hr * 0.08f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, skin_raw, 0.0f},
+            {eng_v3(hc.x + sx, hc.y - hr * 0.02f, hc.z + hr * 0.05f), ew * 0.65f, hr * 0.11f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, skin_raw, 0.0f},
+            {eng_v3(hc.x + sx, hc.y + eh * 0.46f, hc.z + hr * 0.06f), ew * 0.48f, hr * 0.08f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, skin_raw, 0.0f}
+        };
+        append_lofted_tube(ctx, ear_r, 3, 0.96f, 0.96f, true, true);
     }
 
-    /* Sculpted eyes & brow bar when vertex-color-only (no face texture) */
-    if (!ctx->use_atlas) {
+    /* Sculpted eyes & brow bar when vertex-color-only (skipped on blank artist mannequin) */
+    if (!ctx->use_atlas && dna->style != ENG_HUMAN_WOODEN_MANNEQUIN) {
         eng_vec4_t eye_c = (dna->style == ENG_HUMAN_NOIR_ANGULAR)
                                ? (eng_vec4_t){0.08f, 0.08f, 0.10f, 1.0f}
-                               : (eng_vec4_t){dna->eye_rgb.x * 0.5f, dna->eye_rgb.y * 0.5f, dna->eye_rgb.z * 0.5f, 1.0f};
-        float es = hr * eng_clampf(0.10f + 0.04f * dna->eye_size, 0.06f, 0.18f);
+                               : (eng_vec4_t){dna->eye_rgb.x * 0.45f, dna->eye_rgb.y * 0.45f, dna->eye_rgb.z * 0.45f, 1.0f};
+        float es = hr * eng_clampf(0.11f + 0.04f * dna->eye_size, 0.07f, 0.18f);
         for (int s = 0; s < 2; s++) {
-            float sx = (s == 0 ? -1.0f : 1.0f) * hr * 0.32f;
-            append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y + hr * 0.10f, hc.z - cr_d * 0.93f),
-                                    eng_v3(es * 1.4f, es * 0.85f, es * 0.6f), eye_c, HB_HEAD, 0.96f, 0.96f);
+            float sx = (s == 0 ? -1.0f : 1.0f) * hr * 0.30f;
+            append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y + hr * 0.10f, hc.z - cr_d * 0.92f),
+                                    eng_v3(es * 1.45f, es * 0.85f, es * 0.45f), eye_c, HB_HEAD, 0.96f, 0.96f);
         }
         eng_vec4_t brow_c = {dna->hair_rgb.x, dna->hair_rgb.y, dna->hair_rgb.z, 1.0f};
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.28f, hc.z - cr_d * 0.95f),
-                                eng_v3(hr * 0.98f, hr * (0.09f + 0.05f * fmaxf(brow, 0.0f)), hr * 0.14f),
-                                brow_c, HB_HEAD, 0.96f, 0.96f);
+        for (int s = 0; s < 2; s++) {
+            float sx = (s == 0 ? -1.0f : 1.0f) * hr * 0.30f;
+            append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y + hr * 0.27f, hc.z - cr_d * 0.94f),
+                                    eng_v3(hr * 0.34f, hr * (0.07f + 0.04f * fmaxf(brow, 0.0f)), hr * 0.10f),
+                                    brow_c, HB_HEAD, 0.96f, 0.96f);
+        }
     }
 }
 
@@ -630,118 +660,244 @@ static void append_hair_beard_hat(const hbuild_ctx_t *ctx, const eng_human_dna_t
     float hu = ctx->use_atlas ? 0.70f : 0.96f;
     float hv = ctx->use_atlas ? 0.70f : 0.96f;
     const char *h = dna->hair;
+    const char *ht = dna->hat;
+    bool is_helmet = strcmp(ht, "helmet") == 0;
+    bool hat_covers_crown = is_helmet || strcmp(ht, "hood") == 0 || strcmp(ht, "beanie") == 0 ||
+                            strcmp(ht, "beret") == 0 || strcmp(ht, "cap") == 0 ||
+                            strcmp(ht, "fedora") == 0 || strcmp(ht, "wizard_hat") == 0;
+    float cr_w = hr * (0.86f + 0.06f * dna->fat);
+    float cr_d = hr * (0.94f + 0.04f * dna->fat);
 
     if (strcmp(h, "bald") != 0) {
-        /* Base cranial hair cap */
-        float cap_r = hr * (strcmp(h, "buzz") == 0 ? 1.01f : (strcmp(h, "curly_afro") == 0 ? 1.38f : 1.08f));
-        if (strcmp(h, "curly_afro") == 0) {
-            append_skinned_prim_sphere(ctx, eng_v3(hc.x, hc.y + hr * 0.34f, hc.z + hr * 0.12f), cap_r, 6, 8, hcol, HB_HEAD, hu, hv);
-        } else if (strcmp(h, "mohawk") == 0) {
-            append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 1.15f, hc.z + hr * 0.05f),
-                                    eng_v3(hr * 0.34f, hr * 0.85f, hr * 1.75f), hcol, HB_HEAD, hu, hv);
-        } else {
-            append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.72f, hc.z + hr * 0.14f),
-                                    eng_v3(cap_r * 1.82f, hr * 0.72f, cap_r * 1.88f), hcol, HB_HEAD, hu, hv);
+        /* Rounded lofted cranial hair dome (suppressed under hats/helmets so nothing pokes through) */
+        if (!hat_covers_crown) {
+            float pad = (strcmp(h, "buzz") == 0) ? 1.05f : 1.13f;
+            if (strcmp(h, "curly_afro") == 0) {
+                append_skinned_prim_sphere(ctx, eng_v3(hc.x, hc.y + hr * 0.36f, hc.z + hr * 0.14f), hr * 1.32f, 6, 10, hcol, HB_HEAD, hu, hv);
+            } else if (strcmp(h, "mohawk") == 0) {
+                loft_ring_t mk[3] = {
+                    {eng_v3(hc.x, hc.y + hr * 0.84f, hc.z + hr * 0.06f), hr * 0.16f, cr_d * 0.88f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.2f},
+                    {eng_v3(hc.x, hc.y + hr * 1.28f, hc.z + hr * 0.08f), hr * 0.14f, cr_d * 0.78f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.2f},
+                    {eng_v3(hc.x, hc.y + hr * 1.56f, hc.z + hr * 0.14f), hr * 0.05f, cr_d * 0.52f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f}
+                };
+                append_lofted_tube(ctx, mk, 3, hu, hu, false, true);
+            } else {
+                loft_ring_t cap[4] = {
+                    {eng_v3(hc.x, hc.y + hr * 0.20f, hc.z + hr * 0.14f), cr_w * pad * 0.96f, cr_d * pad * 0.92f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.10f},
+                    {eng_v3(hc.x, hc.y + hr * 0.56f, hc.z + hr * 0.10f), cr_w * pad * 1.02f, cr_d * pad * 0.98f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.10f},
+                    {eng_v3(hc.x, hc.y + hr * 0.92f, hc.z + hr * 0.05f), cr_w * pad * 0.82f, cr_d * pad * 0.80f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.08f},
+                    {eng_v3(hc.x, hc.y + hr * 1.12f, hc.z + hr * 0.04f), cr_w * pad * 0.28f, cr_d * pad * 0.28f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.05f}
+                };
+                append_lofted_tube(ctx, cap, 4, hu, hu, false, true);
+            }
         }
 
-        if (strcmp(h, "bob") == 0 || strcmp(h, "shoulder_wave") == 0 || strcmp(h, "long_straight") == 0 || strcmp(h, "braids") == 0) {
-            float drop = strcmp(h, "bob") == 0 ? hr * 1.45f : (strcmp(h, "shoulder_wave") == 0 ? hr * 2.1f : hr * 2.95f);
-            float bw = strcmp(h, "braids") == 0 ? hr * 0.36f : hr * 0.42f;
-            append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.45f - drop * 0.45f, hc.z + hr * 0.86f),
-                                    eng_v3(hr * 1.65f, drop, hr * 0.42f), hcol, HB_HEAD, hu, hv);
+        if (!is_helmet && (strcmp(h, "bob") == 0 || strcmp(h, "shoulder_wave") == 0 ||
+                           strcmp(h, "long_straight") == 0 || strcmp(h, "braids") == 0)) {
+            float drop = strcmp(h, "bob") == 0 ? hr * 1.30f : (strcmp(h, "shoulder_wave") == 0 ? hr * 1.95f : hr * 2.75f);
+            float bw = strcmp(h, "braids") == 0 ? hr * 0.22f : hr * 0.30f;
+            loft_ring_t back_h[3] = {
+                {eng_v3(hc.x, hc.y + hr * 0.32f - drop,        hc.z + cr_d * 0.82f), cr_w * 0.80f, hr * 0.22f, HB_HEAD, HB_CHEST, 0.5f, hv, hcol, 0.15f},
+                {eng_v3(hc.x, hc.y + hr * 0.32f - drop * 0.45f, hc.z + cr_d * 0.78f), cr_w * 0.95f, hr * 0.28f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.15f},
+                {eng_v3(hc.x, hc.y + hr * 0.38f,               hc.z + cr_d * 0.55f), cr_w * 0.96f, hr * 0.36f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.15f}
+            };
+            append_lofted_tube(ctx, back_h, 3, hu, hu, true, true);
             for (int s = 0; s < 2; s++) {
-                float sx = (s == 0 ? -1.0f : 1.0f) * hr * 0.90f;
-                append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y + hr * 0.35f - drop * 0.42f, hc.z + hr * 0.22f),
-                                        eng_v3(bw, drop * 0.85f, hr * 0.65f), hcol, HB_HEAD, hu, hv);
+                float sx = (s == 0 ? -1.0f : 1.0f) * (cr_w * 0.92f);
+                loft_ring_t side_h[3] = {
+                    {eng_v3(hc.x + sx * 1.06f, hc.y + hr * 0.26f - drop * 0.82f, hc.z + hr * 0.10f), bw * 0.62f, hr * 0.24f, HB_HEAD, HB_CHEST, 0.6f, hv, hcol, 0.1f},
+                    {eng_v3(hc.x + sx * 1.04f, hc.y + hr * 0.26f - drop * 0.40f, hc.z + hr * 0.14f), bw * 0.95f, hr * 0.36f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.1f},
+                    {eng_v3(hc.x + sx * 0.96f, hc.y + hr * 0.34f,                hc.z + hr * 0.18f), bw * 0.85f, hr * 0.38f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.1f}
+                };
+                append_lofted_tube(ctx, side_h, 3, hu, hu, true, true);
             }
         } else if (strcmp(h, "ponytail") == 0) {
-            append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y - hr * 0.22f, hc.z + hr * 1.15f),
-                                    eng_v3(hr * 0.48f, hr * 1.75f, hr * 0.46f), hcol, HB_HEAD, hu, hv);
-        } else if (strcmp(h, "twin_tails") == 0) {
+            loft_ring_t pt[3] = {
+                {eng_v3(hc.x, hc.y - hr * 1.15f, hc.z + cr_d * 1.25f), hr * 0.14f, hr * 0.14f, HB_HEAD, HB_CHEST, 0.5f, hv, hcol, 0.0f},
+                {eng_v3(hc.x, hc.y - hr * 0.25f, hc.z + cr_d * 1.22f), hr * 0.32f, hr * 0.30f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.0f},
+                {eng_v3(hc.x, hc.y + hr * 0.42f, hc.z + cr_d * 0.92f), hr * 0.24f, hr * 0.24f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.0f}
+            };
+            append_lofted_tube(ctx, pt, 3, hu, hu, true, true);
+        } else if (!is_helmet && strcmp(h, "twin_tails") == 0) {
             for (int s = 0; s < 2; s++) {
-                float sx = (s == 0 ? -1.0f : 1.0f) * hr * 1.08f;
-                append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y - hr * 0.30f, hc.z + hr * 0.55f),
-                                        eng_v3(hr * 0.40f, hr * 1.75f, hr * 0.40f), hcol, HB_HEAD, hu, hv);
+                float sx = (s == 0 ? -1.0f : 1.0f) * cr_w * 1.18f;
+                loft_ring_t tt[3] = {
+                    {eng_v3(hc.x + sx * 1.12f, hc.y - hr * 1.12f, hc.z + hr * 0.42f), hr * 0.13f, hr * 0.13f, HB_HEAD, HB_CHEST, 0.5f, hv, hcol, 0.0f},
+                    {eng_v3(hc.x + sx * 1.08f, hc.y - hr * 0.24f, hc.z + hr * 0.44f), hr * 0.28f, hr * 0.28f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.0f},
+                    {eng_v3(hc.x + sx * 0.94f, hc.y + hr * 0.42f, hc.z + hr * 0.38f), hr * 0.20f, hr * 0.20f, HB_HEAD, HB_HEAD,  1.0f, hv, hcol, 0.0f}
+                };
+                append_lofted_tube(ctx, tt, 3, hu, hu, true, true);
             }
-        } else if (strcmp(h, "bun") == 0) {
-            append_skinned_prim_sphere(ctx, eng_v3(hc.x, hc.y + hr * 0.92f, hc.z + hr * 0.72f), hr * 0.48f, 5, 6, hcol, HB_HEAD, hu, hv);
-        } else if (strcmp(h, "spiky_locks") == 0 || dna->style == ENG_HUMAN_ANIME_CEL) {
+        } else if (!hat_covers_crown && strcmp(h, "bun") == 0) {
+            append_skinned_prim_sphere(ctx, eng_v3(hc.x, hc.y + hr * 0.94f, hc.z + cr_d * 0.72f), hr * 0.44f, 5, 8, hcol, HB_HEAD, hu, hv);
+        } else if (!hat_covers_crown && strcmp(h, "spiky_locks") == 0) {
             for (int k = 0; k < 5; k++) {
-                float ax = ((float)k - 2.0f) * hr * 0.46f;
-                append_skinned_prim_box(ctx, eng_v3(hc.x + ax, hc.y + hr * (1.06f - fabsf(ax) * 0.25f), hc.z - hr * 0.28f + fabsf(ax) * 0.3f),
-                                        eng_v3(hr * 0.34f, hr * 0.72f, hr * 0.52f), hcol, HB_HEAD, hu, hv);
+                float fk = ((float)k - 2.0f) * 0.48f;
+                float bx = hc.x + fk * cr_w * 0.72f;
+                float bz = hc.z - cr_d * (0.44f - fabsf(fk) * 0.24f);
+                float h_tip = hr * (1.28f - fabsf(fk) * 0.22f);
+                loft_ring_t sp[3] = {
+                    {eng_v3(bx,                   hc.y + hr * 0.68f, bz + hr * 0.08f), hr * 0.24f, hr * 0.26f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.0f},
+                    {eng_v3(bx + fk * hr * 0.30f, hc.y + hr * 0.98f, bz - hr * 0.14f), hr * 0.14f, hr * 0.15f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.0f},
+                    {eng_v3(bx + fk * hr * 0.56f, hc.y + h_tip,      bz - hr * 0.34f), hr * 0.03f, hr * 0.03f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.0f}
+                };
+                append_lofted_tube(ctx, sp, 3, hu, hu, false, true);
             }
-        } else if (strcmp(h, "side_part") == 0 || strcmp(h, "short_crop") == 0) {
-            append_skinned_prim_box(ctx, eng_v3(hc.x + (strcmp(h, "side_part") == 0 ? hr * 0.22f : 0.0f), hc.y + hr * 0.88f, hc.z - hr * 0.16f),
-                                    eng_v3(hr * 1.55f, hr * 0.36f, hr * 1.20f), hcol, HB_HEAD, hu, hv);
+        } else if (!hat_covers_crown && (strcmp(h, "side_part") == 0 || strcmp(h, "short_crop") == 0)) {
+            float ox = (strcmp(h, "side_part") == 0) ? hr * 0.14f : 0.0f;
+            loft_ring_t quiff[3] = {
+                {eng_v3(hc.x + ox, hc.y + hr * 0.76f, hc.z - cr_d * 0.28f), cr_w * 0.82f, cr_d * 0.68f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f},
+                {eng_v3(hc.x + ox, hc.y + hr * 1.04f, hc.z - cr_d * 0.34f), cr_w * 0.68f, cr_d * 0.56f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f},
+                {eng_v3(hc.x + ox, hc.y + hr * 1.18f, hc.z - cr_d * 0.26f), cr_w * 0.30f, cr_d * 0.28f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f}
+            };
+            append_lofted_tube(ctx, quiff, 3, hu, hu, false, true);
         }
     }
 
-    /* Facial Hair (6 styles) */
+    /* Sculpted Facial Hair (6 styles, jaw-hugging rounded lofts) */
     const char *bd = dna->beard;
     if (strcmp(bd, "mustache") == 0 || strcmp(bd, "full_beard") == 0) {
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y - hr * 0.34f, hc.z - hr * 0.98f),
-                                eng_v3(hr * 0.96f, hr * 0.20f, hr * 0.24f), hcol, HB_HEAD, hu, hv);
+        loft_ring_t ms[3] = {
+            {eng_v3(hc.x, hc.y - hr * 0.39f, hc.z - cr_d * 0.88f), hr * 0.36f, hr * 0.09f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f},
+            {eng_v3(hc.x, hc.y - hr * 0.32f, hc.z - cr_d * 0.90f), hr * 0.42f, hr * 0.11f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f},
+            {eng_v3(hc.x, hc.y - hr * 0.26f, hc.z - cr_d * 0.86f), hr * 0.24f, hr * 0.07f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f}
+        };
+        append_lofted_tube(ctx, ms, 3, hu, hu, true, true);
     }
     if (strcmp(bd, "goatee") == 0) {
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y - hr * 0.84f, hc.z - hr * 0.78f),
-                                eng_v3(hr * 0.52f, hr * 0.52f, hr * 0.34f), hcol, HB_JAW, hu, hv);
+        loft_ring_t gt[3] = {
+            {eng_v3(hc.x, hc.y - hr * 1.14f, hc.z - cr_d * 0.68f), hr * 0.14f, hr * 0.12f, HB_JAW, HB_JAW, 1.0f, hv, hcol, 0.0f},
+            {eng_v3(hc.x, hc.y - hr * 0.88f, hc.z - cr_d * 0.72f), hr * 0.28f, hr * 0.20f, HB_JAW, HB_JAW, 1.0f, hv, hcol, 0.1f},
+            {eng_v3(hc.x, hc.y - hr * 0.62f, hc.z - cr_d * 0.74f), hr * 0.24f, hr * 0.16f, HB_JAW, HB_JAW, 1.0f, hv, hcol, 0.1f}
+        };
+        append_lofted_tube(ctx, gt, 3, hu, hu, true, true);
     } else if (strcmp(bd, "full_beard") == 0) {
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y - hr * 0.86f, hc.z - hr * 0.56f),
-                                eng_v3(hr * 1.48f, hr * 0.95f, hr * 0.95f), hcol, HB_JAW, hu, hv);
+        loft_ring_t fb[3] = {
+            {eng_v3(hc.x, hc.y - hr * 1.32f, hc.z - cr_d * 0.42f), cr_w * 0.44f, cr_d * 0.46f, HB_JAW, HB_JAW,  1.0f, hv, hcol, 0.05f},
+            {eng_v3(hc.x, hc.y - hr * 0.90f, hc.z - cr_d * 0.36f), cr_w * 0.78f, cr_d * 0.68f, HB_JAW, HB_JAW,  1.0f, hv, hcol, 0.10f},
+            {eng_v3(hc.x, hc.y - hr * 0.42f, hc.z - cr_d * 0.22f), cr_w * 0.90f, cr_d * 0.76f, HB_JAW, HB_HEAD, 0.6f, hv, hcol, 0.10f}
+        };
+        append_lofted_tube(ctx, fb, 3, hu, hu, true, true);
     } else if (strcmp(bd, "mutton_chops") == 0) {
         for (int s = 0; s < 2; s++) {
-            float sx = (s == 0 ? -1.0f : 1.0f) * hr * 0.78f;
-            append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y - hr * 0.42f, hc.z - hr * 0.32f),
-                                    eng_v3(hr * 0.34f, hr * 0.78f, hr * 0.65f), hcol, HB_JAW, hu, hv);
+            float sx = (s == 0 ? -1.0f : 1.0f) * cr_w * 0.82f;
+            loft_ring_t mc[3] = {
+                {eng_v3(hc.x + sx, hc.y - hr * 0.76f, hc.z - hr * 0.22f), hr * 0.14f, hr * 0.26f, HB_JAW, HB_JAW,  1.0f, hv, hcol, 0.1f},
+                {eng_v3(hc.x + sx, hc.y - hr * 0.42f, hc.z - hr * 0.20f), hr * 0.18f, hr * 0.32f, HB_JAW, HB_HEAD, 0.7f, hv, hcol, 0.1f},
+                {eng_v3(hc.x + sx, hc.y - hr * 0.06f, hc.z - hr * 0.14f), hr * 0.12f, hr * 0.22f, HB_HEAD, HB_HEAD, 1.0f, hv, hcol, 0.1f}
+            };
+            append_lofted_tube(ctx, mc, 3, hu, hu, true, true);
         }
     }
 
-    /* Headwear (8 distinct hats/helmets/crowns) using white swatch UV (0.96, 0.96) */
-    const char *ht = dna->hat;
+    /* Headwear (8 distinct rounded hats/helmets/crowns) using white swatch UV (0.96, 0.96) */
     eng_vec4_t hat_col = {dna->accent_rgb.x, dna->accent_rgb.y, dna->accent_rgb.z, 1.0f};
     if (strcmp(ht, "crown") == 0) {
         eng_vec4_t gold = {0.95f, 0.78f, 0.22f, 1.0f};
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 1.12f, hc.z), eng_v3(hr * 1.95f, hr * 0.42f, hr * 1.95f), gold, HB_HEAD, 0.96f, 0.96f);
-        for (int p = -1; p <= 1; p++) {
-            append_skinned_prim_box(ctx, eng_v3(hc.x + (float)p * hr * 0.62f, hc.y + hr * 1.48f, hc.z - hr * 0.86f),
-                                    eng_v3(hr * 0.22f, hr * 0.36f, hr * 0.20f), gold, HB_HEAD, 0.96f, 0.96f);
+        loft_ring_t cr[3] = {
+            {eng_v3(hc.x, hc.y + hr * 0.82f, hc.z), cr_w * 0.98f, cr_d * 0.98f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, gold, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 1.18f, hc.z), cr_w * 1.08f, cr_d * 1.08f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, gold, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 1.24f, hc.z), cr_w * 0.90f, cr_d * 0.90f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, gold, 0.0f}
+        };
+        append_lofted_tube(ctx, cr, 3, 0.96f, 0.96f, false, true);
+        for (int p = -2; p <= 2; p++) {
+            float pa = (float)p * 0.55f;
+            float px = hc.x + sinf(pa) * cr_w * 0.98f;
+            float pz = hc.z - cosf(pa) * cr_d * 0.98f;
+            loft_ring_t pk[2] = {
+                {eng_v3(px, hc.y + hr * 1.16f, pz), hr * 0.14f, hr * 0.14f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, gold, 0.0f},
+                {eng_v3(px, hc.y + hr * 1.50f, pz), hr * 0.03f, hr * 0.03f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, gold, 0.0f}
+            };
+            append_lofted_tube(ctx, pk, 2, 0.96f, 0.96f, false, true);
         }
-    } else if (strcmp(ht, "helmet") == 0) {
-        eng_vec4_t stl = {0.66f, 0.70f, 0.76f, 1.0f};
-        append_skinned_prim_sphere(ctx, eng_v3(hc.x, hc.y + hr * 0.32f, hc.z), hr * 1.24f, 6, 8, stl, HB_HEAD, 0.96f, 0.96f);
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.16f, hc.z - hr * 1.12f), eng_v3(hr * 1.35f, hr * 0.34f, hr * 0.26f),
-                                (eng_vec4_t){0.15f, 0.22f, 0.30f, 1.0f}, HB_HEAD, 0.96f, 0.96f);
+    } else if (is_helmet) {
+        eng_vec4_t stl = (dna->style == ENG_HUMAN_WOODEN_MANNEQUIN)
+                             ? (eng_vec4_t){0.62f, 0.46f, 0.30f, 1.0f}
+                             : (eng_vec4_t){0.66f, 0.70f, 0.76f, 1.0f};
+        append_skinned_prim_sphere(ctx, eng_v3(hc.x, hc.y + hr * 0.30f, hc.z), hr * 1.18f, 7, 10, stl, HB_HEAD, 0.96f, 0.96f);
+        loft_ring_t vis[2] = {
+            {eng_v3(hc.x, hc.y + hr * 0.06f, hc.z - hr * 0.34f), hr * 0.94f, hr * 0.96f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, (eng_vec4_t){0.12f, 0.20f, 0.30f, 1.0f}, 0.08f},
+            {eng_v3(hc.x, hc.y + hr * 0.34f, hc.z - hr * 0.32f), hr * 0.92f, hr * 0.94f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, (eng_vec4_t){0.12f, 0.20f, 0.30f, 1.0f}, 0.08f}
+        };
+        append_lofted_tube(ctx, vis, 2, 0.96f, 0.96f, false, false);
     } else if (strcmp(ht, "fedora") == 0) {
         eng_vec4_t dk = {dna->bottom_rgb.x * 0.85f, dna->bottom_rgb.y * 0.85f, dna->bottom_rgb.z * 0.85f, 1.0f};
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.88f, hc.z - hr * 0.08f), eng_v3(hr * 2.95f, hr * 0.12f, hr * 3.05f), dk, HB_HEAD, 0.96f, 0.96f);
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 1.28f, hc.z), eng_v3(hr * 1.75f, hr * 0.72f, hr * 1.85f), dk, HB_HEAD, 0.96f, 0.96f);
-    } else if (strcmp(ht, "wizard_hat") == 0) {
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.86f, hc.z), eng_v3(hr * 3.1f, hr * 0.12f, hr * 3.1f), hat_col, HB_HEAD, 0.96f, 0.96f);
-        loft_ring_t cone[3] = {
-            {eng_v3(hc.x, hc.y + hr * 0.92f, hc.z), hr * 0.95f, hr * 0.95f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
-            {eng_v3(hc.x, hc.y + hr * 1.95f, hc.z + hr * 0.22f), hr * 0.42f, hr * 0.42f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
-            {eng_v3(hc.x, hc.y + hr * 2.75f, hc.z + hr * 0.65f), hr * 0.06f, hr * 0.06f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f}
+        loft_ring_t brim[3] = {
+            {eng_v3(hc.x, hc.y + hr * 0.78f, hc.z - hr * 0.06f), cr_w * 1.62f, cr_d * 1.68f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, dk, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 0.86f, hc.z - hr * 0.04f), cr_w * 1.64f, cr_d * 1.70f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, dk, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 0.88f, hc.z),              cr_w * 1.04f, cr_d * 1.08f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f}
         };
-        append_lofted_tube(ctx, cone, 3, 0.96f, 0.96f, false, true);
-    } else if (strcmp(ht, "cap") == 0 || strcmp(ht, "beanie") == 0 || strcmp(ht, "beret") == 0 || strcmp(ht, "hood") == 0) {
-        append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.98f, hc.z + (strcmp(ht, "beret") == 0 ? hr * 0.18f : 0.0f)),
-                                eng_v3(hr * 2.05f, hr * 0.56f, hr * 2.15f), hat_col, HB_HEAD, 0.96f, 0.96f);
+        append_lofted_tube(ctx, brim, 3, 0.96f, 0.96f, true, false);
+        loft_ring_t crown_f[4] = {
+            {eng_v3(hc.x, hc.y + hr * 0.86f, hc.z), cr_w * 1.05f, cr_d * 1.09f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 1.02f, hc.z), cr_w * 1.03f, cr_d * 1.07f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, dk, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 1.44f, hc.z), cr_w * 0.88f, cr_d * 0.94f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, dk, 0.10f},
+            {eng_v3(hc.x, hc.y + hr * 1.54f, hc.z), cr_w * 0.52f, cr_d * 0.62f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, dk, 0.10f}
+        };
+        append_lofted_tube(ctx, crown_f, 4, 0.96f, 0.96f, false, true);
+    } else if (strcmp(ht, "wizard_hat") == 0) {
+        loft_ring_t wb[3] = {
+            {eng_v3(hc.x, hc.y + hr * 0.74f, hc.z), cr_w * 1.85f, cr_d * 1.85f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 0.84f, hc.z), cr_w * 1.86f, cr_d * 1.86f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 0.90f, hc.z), cr_w * 1.02f, cr_d * 1.02f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f}
+        };
+        append_lofted_tube(ctx, wb, 3, 0.96f, 0.96f, true, false);
+        loft_ring_t cone[4] = {
+            {eng_v3(hc.x, hc.y + hr * 0.88f, hc.z),              cr_w * 1.02f, cr_d * 1.02f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 1.58f, hc.z + hr * 0.14f), cr_w * 0.64f, cr_d * 0.64f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 2.22f, hc.z + hr * 0.38f), cr_w * 0.28f, cr_d * 0.28f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x, hc.y + hr * 2.68f, hc.z + hr * 0.68f), hr * 0.04f,   hr * 0.04f,   HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f}
+        };
+        append_lofted_tube(ctx, cone, 4, 0.96f, 0.96f, false, true);
+    } else if (strcmp(ht, "beret") == 0) {
+        loft_ring_t br[4] = {
+            {eng_v3(hc.x,             hc.y + hr * 0.68f, hc.z + hr * 0.08f), cr_w * 1.02f, cr_d * 1.02f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x + hr * 0.18f, hc.y + hr * 0.96f, hc.z + hr * 0.14f), cr_w * 1.28f, cr_d * 1.24f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x + hr * 0.22f, hc.y + hr * 1.18f, hc.z + hr * 0.16f), cr_w * 1.02f, cr_d * 0.98f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f},
+            {eng_v3(hc.x + hr * 0.18f, hc.y + hr * 1.26f, hc.z + hr * 0.14f), cr_w * 0.28f, cr_d * 0.28f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f}
+        };
+        append_lofted_tube(ctx, br, 4, 0.96f, 0.96f, false, true);
+    } else if (strcmp(ht, "hood") == 0) {
+        /* Open-face ranger cowl framing the crown & back of the head without covering the face */
+        loft_ring_t cowl[4] = {
+            {eng_v3(hc.x, hc.y - hr * 0.55f, hc.z + cr_d * 0.52f), cr_w * 1.18f, cr_d * 0.68f, HB_HEAD, HB_CHEST, 0.5f, 0.96f, hat_col, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 0.42f, hc.z + cr_d * 0.42f), cr_w * 1.20f, cr_d * 0.78f, HB_HEAD, HB_HEAD,  1.0f, 0.96f, hat_col, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 1.02f, hc.z + cr_d * 0.22f), cr_w * 1.08f, cr_d * 0.96f, HB_HEAD, HB_HEAD,  1.0f, 0.96f, hat_col, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 1.26f, hc.z + cr_d * 0.44f), cr_w * 0.26f, cr_d * 0.34f, HB_HEAD, HB_HEAD,  1.0f, 0.96f, hat_col, 0.0f}
+        };
+        append_lofted_tube(ctx, cowl, 4, 0.96f, 0.96f, false, true);
+    } else if (strcmp(ht, "cap") == 0 || strcmp(ht, "beanie") == 0) {
+        loft_ring_t hd[4] = {
+            {eng_v3(hc.x, hc.y + hr * 0.48f, hc.z + hr * 0.08f), cr_w * 1.08f, cr_d * 1.08f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 0.84f, hc.z + hr * 0.06f), cr_w * 1.10f, cr_d * 1.10f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 1.14f, hc.z + hr * 0.06f), cr_w * 0.78f, cr_d * 0.78f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.05f},
+            {eng_v3(hc.x, hc.y + hr * 1.26f, hc.z + hr * 0.08f), cr_w * 0.24f, cr_d * 0.24f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.0f}
+        };
+        append_lofted_tube(ctx, hd, 4, 0.96f, 0.96f, false, true);
         if (strcmp(ht, "cap") == 0) {
-            append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.72f, hc.z - hr * 1.25f),
-                                    eng_v3(hr * 1.55f, hr * 0.10f, hr * 0.85f), hat_col, HB_HEAD, 0.96f, 0.96f);
+            loft_ring_t bill[2] = {
+                {eng_v3(hc.x, hc.y + hr * 0.56f, hc.z - cr_d * 1.05f), cr_w * 0.86f, cr_d * 0.52f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.1f},
+                {eng_v3(hc.x, hc.y + hr * 0.64f, hc.z - cr_d * 1.00f), cr_w * 0.86f, cr_d * 0.50f, HB_HEAD, HB_HEAD, 1.0f, 0.96f, hat_col, 0.1f}
+            };
+            append_lofted_tube(ctx, bill, 2, 0.96f, 0.96f, true, true);
         }
     }
 
-    /* Face accessories (glasses, monocle, eyepatch) */
+    /* Sleek Face accessories (dark-tinted spectacles, gold monocle, eyepatch — never opaque white blocks!) */
     const char *ac = dna->accessory;
     if (strcmp(ac, "glasses") == 0 || strcmp(ac, "monocle") == 0 || strcmp(ac, "eyepatch") == 0) {
-        eng_vec4_t fc = (strcmp(ac, "eyepatch") == 0) ? (eng_vec4_t){0.10f, 0.10f, 0.12f, 1.0f} : (eng_vec4_t){0.78f, 0.84f, 0.92f, 1.0f};
+        eng_vec4_t fc = (strcmp(ac, "eyepatch") == 0) ? (eng_vec4_t){0.10f, 0.10f, 0.12f, 1.0f}
+                      : (strcmp(ac, "monocle") == 0   ? (eng_vec4_t){0.86f, 0.72f, 0.28f, 1.0f}
+                                                      : (eng_vec4_t){0.15f, 0.19f, 0.25f, 1.0f});
         int start = (strcmp(ac, "glasses") == 0) ? 0 : 1;
         for (int s = start; s < 2; s++) {
-            float sx = (s == 0 ? -1.0f : 1.0f) * hr * 0.34f;
-            append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y + hr * 0.10f, hc.z - hr * 1.02f),
-                                    eng_v3(hr * 0.42f, hr * 0.26f, hr * 0.10f), fc, HB_HEAD, 0.96f, 0.96f);
+            float sx = (s == 0 ? -1.0f : 1.0f) * hr * 0.30f;
+            append_skinned_prim_box(ctx, eng_v3(hc.x + sx, hc.y + hr * 0.08f, hc.z - cr_d * 0.98f),
+                                    eng_v3(hr * 0.34f, hr * 0.20f, hr * 0.06f), fc, HB_HEAD, 0.96f, 0.96f);
+        }
+        if (strcmp(ac, "glasses") == 0) {
+            append_skinned_prim_box(ctx, eng_v3(hc.x, hc.y + hr * 0.10f, hc.z - cr_d * 0.99f),
+                                    eng_v3(hr * 0.24f, hr * 0.05f, hr * 0.05f), (eng_vec4_t){0.12f, 0.12f, 0.14f, 1.0f}, HB_HEAD, 0.96f, 0.96f);
         }
     }
 }
@@ -773,22 +929,23 @@ static void synth_human_atlas(const eng_human_dna_t *dna, int sz, uint8_t *al, u
             float u = ((float)x + 0.5f) / (float)sz;
             float v = ((float)y + 0.5f) / (float)sz;
             if (x < half && y < half) {
-                /* Face skin + subtle nose/cheek warmth */
+                /* Face skin + natural cheek warmth (stronger blush on anime/chibi/caricature) */
                 float fx = (u - 0.25f) / 0.25f;
                 float fy = (v - 0.25f) / 0.25f;
-                float cheek = expf(-((fabsf(fx) - 0.34f) * (fabsf(fx) - 0.34f) + (fy - 0.12f) * (fy - 0.12f)) * 14.0f);
-                float r = dna->skin_rgb.x + 0.08f * cheek;
-                float g = dna->skin_rgb.y - 0.03f * cheek;
-                float b = dna->skin_rgb.z - 0.03f * cheek;
-                if (strcmp(dna->beard, "stubble") == 0 && fy > 0.30f && fabsf(fx) < 0.45f && ((x ^ y) & 1)) {
-                    r *= 0.72f; g *= 0.72f; b *= 0.72f;
+                float cheek = expf(-((fabsf(fx) - 0.24f) * (fabsf(fx) - 0.24f) + (fy - 0.14f) * (fy - 0.14f)) * 22.0f);
+                float blush = (anime || dna->style == ENG_HUMAN_CARICATURE) ? 0.14f : 0.06f;
+                float r = dna->skin_rgb.x + blush * cheek;
+                float g = dna->skin_rgb.y - blush * 0.45f * cheek;
+                float b = dna->skin_rgb.z - blush * 0.45f * cheek;
+                if (strcmp(dna->beard, "stubble") == 0 && fy > 0.26f && fabsf(fx) < 0.34f && ((x ^ y) & 1)) {
+                    r *= 0.70f; g *= 0.70f; b *= 0.70f;
                 }
                 put_px(al, pb, sz, x, y, r, g, b, 0.0f, 0.0f, 0.62f);
             } else if (x >= half && y < half) {
-                /* Upper garment woven cloth + subtle collar/button line */
+                /* Upper garment woven cloth + subtle front placket seam & collar trim */
                 float weave = ((x + y) & 1) ? 1.03f : 0.96f;
-                float seam = (fabsf(u - 0.75f) < 0.018f) ? 0.82f : 1.0f;
-                float rough = (strcmp(dna->top, "armor_cuirass") == 0 || strcmp(dna->top, "eva_suit") == 0) ? 0.32f : 0.84f;
+                float seam = (fabsf(u - 0.74f) < 0.012f && v > 0.10f) ? 0.84f : 1.0f;
+                float rough = (strcmp(dna->top, "armor_cuirass") == 0 || strcmp(dna->top, "eva_suit") == 0) ? 0.30f : 0.84f;
                 put_px(al, pb, sz, x, y, dna->top_rgb.x * weave * seam, dna->top_rgb.y * weave * seam,
                        dna->top_rgb.z * weave * seam, ((x & 1) ? 0.06f : -0.06f), 0.0f, rough);
             } else if (x < half && y >= half) {
@@ -809,14 +966,14 @@ static void synth_human_atlas(const eng_human_dna_t *dna, int sz, uint8_t *al, u
         }
     }
 
-    /* 2. Paint crisp Eyes, Eyebrows & Mouth in Face quadrant (front -Z center at u=0.25, v=0.23) */
+    /* 2. Paint crisp readable Eyes, Lashes, Eyebrows & Mouth in Face quadrant (front -Z center at u=0.25, v=0.23) */
     int cx = sz / 4;
     int eye_y = (int)(sz * 0.22f);
-    int eye_sep = (int)(sz * 0.034f);
-    int ew = (int)(sz * (anime ? 0.024f : 0.019f) * (1.0f + 0.25f * dna->eye_size));
-    int eh = (int)(sz * (anime ? 0.026f : 0.015f) * (1.0f + 0.25f * dna->eye_size));
+    int eye_sep = (int)(sz * (anime ? 0.038f : 0.036f));
+    int ew = (int)(sz * (anime ? 0.028f : 0.022f) * (1.0f + 0.22f * dna->eye_size));
+    int eh = (int)(sz * (anime ? 0.032f : 0.018f) * (1.0f + 0.22f * dna->eye_size));
     if (ew < 2) ew = 2;
-    if (eh < 1) eh = 1;
+    if (eh < 2) eh = 2;
 
     for (int s = -1; s <= 1; s += 2) {
         int ex = cx + s * eye_sep;
@@ -824,30 +981,39 @@ static void synth_human_atlas(const eng_human_dna_t *dna, int sz, uint8_t *al, u
             for (int dx = -ew; dx <= ew; dx++) {
                 float d2 = ((float)(dx * dx) / (float)(ew * ew + 1)) + ((float)(dy * dy) / (float)(eh * eh + 1));
                 if (d2 > 1.0f) continue;
-                float ir = sqrtf((float)(dx * dx + dy * dy));
-                if (ir < (float)eh * 0.55f) {
-                    put_px(al, pb, sz, ex + dx, eye_y + dy, 0.04f, 0.04f, 0.05f, 0.0f, 0.0f, 0.12f); /* pupil */
-                } else if (ir < (float)eh * 0.92f) {
-                    put_px(al, pb, sz, ex + dx, eye_y + dy, dna->eye_rgb.x, dna->eye_rgb.y, dna->eye_rgb.z, 0.0f, 0.0f, 0.16f); /* iris */
+                if (dy <= -eh + (anime ? 1 : 0)) {
+                    put_px(al, pb, sz, ex + dx, eye_y + dy, 0.06f, 0.05f, 0.07f, 0.0f, 0.0f, 0.25f); /* crisp upper lash */
                 } else {
-                    put_px(al, pb, sz, ex + dx, eye_y + dy, 0.96f, 0.95f, 0.93f, 0.0f, 0.0f, 0.20f); /* sclera */
+                    float ir = sqrtf((float)(dx * dx + dy * dy));
+                    float pup_r = (float)eh * (anime ? 0.48f : 0.52f);
+                    float iri_r = (float)eh * (anime ? 0.96f : 0.88f);
+                    if (ir < pup_r) {
+                        put_px(al, pb, sz, ex + dx, eye_y + dy, 0.04f, 0.04f, 0.06f, 0.0f, 0.0f, 0.10f);
+                    } else if (ir < iri_r) {
+                        float boost = anime ? 1.25f : 1.05f;
+                        put_px(al, pb, sz, ex + dx, eye_y + dy, dna->eye_rgb.x * boost, dna->eye_rgb.y * boost, dna->eye_rgb.z * boost, 0.0f, 0.0f, 0.14f);
+                    } else {
+                        put_px(al, pb, sz, ex + dx, eye_y + dy, 0.97f, 0.96f, 0.95f, 0.0f, 0.0f, 0.18f);
+                    }
                 }
             }
         }
         /* Specular eye catchlight */
-        put_px(al, pb, sz, ex - 1, eye_y - 1, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.10f);
+        put_px(al, pb, sz, ex - 1, eye_y - 1, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.08f);
+        if (anime) put_px(al, pb, sz, ex + 1, eye_y + 1, 0.95f, 0.98f, 1.0f, 0.0f, 0.0f, 0.08f);
         /* Eyebrow angled by expression */
-        int scowl = (strcmp(dna->expression, "scowl") == 0) ? 1 : ((strcmp(dna->expression, "surprised") == 0) ? -2 : 0);
+        int scowl = (strcmp(dna->expression, "scowl") == 0) ? 2 : ((strcmp(dna->expression, "surprised") == 0) ? -2 : 0);
         for (int dx = -ew; dx <= ew; dx++) {
             int tilt = (s * dx * scowl) / (ew + 1);
             int by = eye_y - eh - 2 - (strcmp(dna->expression, "surprised") == 0 ? 1 : 0) + tilt;
-            put_px(al, pb, sz, ex + dx, by, dna->hair_rgb.x * 0.78f, dna->hair_rgb.y * 0.78f, dna->hair_rgb.z * 0.78f, 0.0f, 0.1f, 0.72f);
+            put_px(al, pb, sz, ex + dx, by,     dna->hair_rgb.x * 0.65f, dna->hair_rgb.y * 0.65f, dna->hair_rgb.z * 0.65f, 0.0f, 0.1f, 0.72f);
+            put_px(al, pb, sz, ex + dx, by - 1, dna->hair_rgb.x * 0.75f, dna->hair_rgb.y * 0.75f, dna->hair_rgb.z * 0.75f, 0.0f, 0.1f, 0.72f);
         }
     }
 
     /* Mouth shaped by expression */
     int my = (int)(sz * 0.34f);
-    int mw = (int)(sz * 0.032f);
+    int mw = (int)(sz * (anime ? 0.024f : 0.032f));
     bool smile = strcmp(dna->expression, "smile") == 0;
     bool smirk = strcmp(dna->expression, "smirk") == 0;
     bool scowl = strcmp(dna->expression, "scowl") == 0 || strcmp(dna->expression, "weary") == 0;
@@ -856,7 +1022,8 @@ static void synth_human_atlas(const eng_human_dna_t *dna, int sz, uint8_t *al, u
         int dy = smile ? (int)(-fn * fn * 2.2f)
                : (smirk ? (int)(fn * -1.8f)
                : (scowl ? (int)(fn * fn * 2.0f) : 0));
-        put_px(al, pb, sz, cx + dx, my + dy, dna->skin_rgb.x * 0.72f + 0.14f, dna->skin_rgb.y * 0.52f, dna->skin_rgb.z * 0.52f, 0.0f, 0.0f, 0.42f);
+        put_px(al, pb, sz, cx + dx, my + dy,     dna->skin_rgb.x * 0.62f + 0.16f, dna->skin_rgb.y * 0.44f, dna->skin_rgb.z * 0.44f, 0.0f, 0.0f, 0.40f);
+        put_px(al, pb, sz, cx + dx, my + dy + 1, dna->skin_rgb.x * 0.76f + 0.10f, dna->skin_rgb.y * 0.56f, dna->skin_rgb.z * 0.56f, 0.0f, 0.0f, 0.44f);
     }
 }
 
@@ -976,15 +1143,20 @@ bool eng_gen_human(const eng_human_dna_t *dna_in, eng_human_asset_t *out) {
     int b_head  = eng_skeleton_add_bone(sk, "head",  b_neck, eng_v3(0.0f, y_head - y_neck, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
     int b_jaw   = eng_skeleton_add_bone(sk, "jaw",   b_head, eng_v3(0.0f, -head_r * 0.45f, -head_r * 0.20f), eng_quat_identity(), eng_v3(1, 1, 1));
 
-    int b_sh_l = eng_skeleton_add_bone(sk, "shoulder_l", b_chest, eng_v3(-sh_hw * 0.65f, torso_h * 0.12f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
-    int b_ar_l = eng_skeleton_add_bone(sk, "upper_arm_l", b_sh_l, eng_v3(-sh_hw * 0.35f, 0.0f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
-    int b_fa_l = eng_skeleton_add_bone(sk, "forearm_l",  b_ar_l,  eng_v3(0.0f, -arm_len * 0.48f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
-    int b_ha_l = eng_skeleton_add_bone(sk, "hand_l",     b_fa_l,  eng_v3(0.0f, -arm_len * 0.48f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
+    float arm_splay_el = (0.042f + 0.035f * fat) * s_sc;
+    float arm_splay_wr = 0.022f * s_sc;
+    float ax_sh_mag = sh_hw * 0.82f + arm_r * 0.14f;
+    float y_sh_off = torso_h * 0.02f;
 
-    int b_sh_r = eng_skeleton_add_bone(sk, "shoulder_r", b_chest, eng_v3( sh_hw * 0.65f, torso_h * 0.12f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
-    int b_ar_r = eng_skeleton_add_bone(sk, "upper_arm_r", b_sh_r, eng_v3( sh_hw * 0.35f, 0.0f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
-    int b_fa_r = eng_skeleton_add_bone(sk, "forearm_r",  b_ar_r,  eng_v3(0.0f, -arm_len * 0.48f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
-    int b_ha_r = eng_skeleton_add_bone(sk, "hand_r",     b_fa_r,  eng_v3(0.0f, -arm_len * 0.48f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
+    int b_sh_l = eng_skeleton_add_bone(sk, "shoulder_l", b_chest, eng_v3(-sh_hw * 0.50f, y_sh_off, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
+    int b_ar_l = eng_skeleton_add_bone(sk, "upper_arm_l", b_sh_l, eng_v3(-(ax_sh_mag - sh_hw * 0.50f), 0.0f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
+    int b_fa_l = eng_skeleton_add_bone(sk, "forearm_l",  b_ar_l,  eng_v3(-arm_splay_el, -arm_len * 0.48f, 0.018f * s_sc), eng_quat_identity(), eng_v3(1, 1, 1));
+    int b_ha_l = eng_skeleton_add_bone(sk, "hand_l",     b_fa_l,  eng_v3(-arm_splay_wr, -arm_len * 0.48f, -0.044f * s_sc), eng_quat_identity(), eng_v3(1, 1, 1));
+
+    int b_sh_r = eng_skeleton_add_bone(sk, "shoulder_r", b_chest, eng_v3( sh_hw * 0.50f, y_sh_off, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
+    int b_ar_r = eng_skeleton_add_bone(sk, "upper_arm_r", b_sh_r, eng_v3( (ax_sh_mag - sh_hw * 0.50f), 0.0f, 0.0f), eng_quat_identity(), eng_v3(1, 1, 1));
+    int b_fa_r = eng_skeleton_add_bone(sk, "forearm_r",  b_ar_r,  eng_v3( arm_splay_el, -arm_len * 0.48f, 0.018f * s_sc), eng_quat_identity(), eng_v3(1, 1, 1));
+    int b_ha_r = eng_skeleton_add_bone(sk, "hand_r",     b_fa_r,  eng_v3( arm_splay_wr, -arm_len * 0.48f, -0.044f * s_sc), eng_quat_identity(), eng_v3(1, 1, 1));
 
     float hip_x = hip_rx * 0.56f;
     float leg_seg = leg_h * 0.5f;
@@ -1027,17 +1199,23 @@ bool eng_gen_human(const eng_human_dna_t *dna_in, eng_human_asset_t *out) {
     bool use_atlas = (dna.use_atlas == 1) || (dna.use_atlas < 0 && st->default_atlas);
     bool is_mannequin = (dna.style == ENG_HUMAN_WOODEN_MANNEQUIN);
     if (is_mannequin) {
-        dna.skin_rgb = eng_v3(0.78f, 0.62f, 0.44f);
-        dna.top_rgb  = eng_v3(0.72f, 0.55f, 0.37f);
-        dna.bottom_rgb = eng_v3(0.66f, 0.50f, 0.34f);
+        /* Warm turned hardwood tones (maple/beech/oak/walnut) scaled subtly by seed */
+        float wv = 0.88f + 0.18f * (float)(dna.seed % 5u) * 0.25f;
+        dna.skin_rgb   = eng_v3(0.80f * wv, 0.64f * wv, 0.45f * wv);
+        dna.top_rgb    = eng_v3(0.73f * wv, 0.56f * wv, 0.38f * wv);
+        dna.bottom_rgb = eng_v3(0.65f * wv, 0.49f * wv, 0.33f * wv);
+        dna.hair_rgb   = eng_v3(0.46f * wv, 0.32f * wv, 0.20f * wv);
+        dna.accent_rgb = eng_v3(0.56f * wv, 0.38f * wv, 0.22f * wv);
+        dna.shoe_rgb   = eng_v3(0.42f * wv, 0.29f * wv, 0.18f * wv);
     }
 
-    eng_vec4_t skin_vc = use_atlas ? (eng_vec4_t){1, 1, 1, 1} : (eng_vec4_t){dna.skin_rgb.x, dna.skin_rgb.y, dna.skin_rgb.z, 1.0f};
-    eng_vec4_t top_vc  = use_atlas ? (eng_vec4_t){1, 1, 1, 1} : (eng_vec4_t){dna.top_rgb.x, dna.top_rgb.y, dna.top_rgb.z, 1.0f};
-    eng_vec4_t bot_vc  = use_atlas ? (eng_vec4_t){1, 1, 1, 1} : (eng_vec4_t){dna.bottom_rgb.x, dna.bottom_rgb.y, dna.bottom_rgb.z, 1.0f};
-    eng_vec4_t acc_vc  = {dna.accent_rgb.x, dna.accent_rgb.y, dna.accent_rgb.z, 1.0f};
-    eng_vec4_t shoe_vc = {dna.shoe_rgb.x, dna.shoe_rgb.y, dna.shoe_rgb.z, 1.0f};
-    eng_vec4_t brass   = {0.86f, 0.72f, 0.30f, 1.0f};
+    eng_vec4_t skin_raw = {dna.skin_rgb.x, dna.skin_rgb.y, dna.skin_rgb.z, 1.0f};
+    eng_vec4_t skin_vc  = use_atlas ? (eng_vec4_t){1, 1, 1, 1} : skin_raw;
+    eng_vec4_t top_vc   = use_atlas ? (eng_vec4_t){1, 1, 1, 1} : (eng_vec4_t){dna.top_rgb.x, dna.top_rgb.y, dna.top_rgb.z, 1.0f};
+    eng_vec4_t bot_vc   = use_atlas ? (eng_vec4_t){1, 1, 1, 1} : (eng_vec4_t){dna.bottom_rgb.x, dna.bottom_rgb.y, dna.bottom_rgb.z, 1.0f};
+    eng_vec4_t acc_vc   = {dna.accent_rgb.x, dna.accent_rgb.y, dna.accent_rgb.z, 1.0f};
+    eng_vec4_t shoe_vc  = {dna.shoe_rgb.x, dna.shoe_rgb.y, dna.shoe_rgb.z, 1.0f};
+    eng_vec4_t brass    = {0.90f, 0.74f, 0.28f, 1.0f};
 
     hbuild_ctx_t ctx = {
         .md = &out->mesh,
@@ -1047,53 +1225,86 @@ bool eng_gen_human(const eng_human_dna_t *dna_in, eng_human_asset_t *out) {
         .total_h = base_h + plinth_h
     };
 
-    /* 4. Loft Anatomical Torso + Conformant Top Garment (hips -> waist -> ribcage -> chest/bust -> shoulders -> neck) */
+    /* 4. Loft 7-Ring Anatomical Torso + Sloped Trapezius/Collarbone */
     bool is_dress = strcmp(dna.top, "dress") == 0 || strcmp(dna.top, "robe") == 0;
     bool is_coat  = strcmp(dna.top, "trenchcoat") == 0 || strcmp(dna.top, "jacket") == 0 || strcmp(dna.top, "hoodie") == 0;
     bool is_tank  = strcmp(dna.top, "tank_top") == 0 || strcmp(dna.top, "vest") == 0;
-    float cloth_pad = (strcmp(dna.top, "armor_cuirass") == 0 || strcmp(dna.top, "eva_suit") == 0) ? 0.022f : (is_coat ? 0.018f : 0.008f);
+    float cloth_pad = (strcmp(dna.top, "armor_cuirass") == 0 || strcmp(dna.top, "eva_suit") == 0) ? 0.022f : (is_coat ? 0.016f : 0.008f);
     float belly_z = -(0.068f * fat + 0.045f * a_belly * c_amp) * s_sc;
-    float bust_z  = -(0.036f * fem + 0.016f * musc) * s_sc;
+    float bust_z  = -(0.036f * fem + 0.018f * musc) * s_sc;
 
-    loft_ring_t torso[6] = {
-        {eng_v3(0, y_hips - torso_h * 0.08f, 0),                   hip_rx + cloth_pad * 0.5f,   hip_rz + cloth_pad * 0.5f,   HB_HIPS,  HB_HIPS,  1.0f, use_atlas ? 0.46f : 0.96f, is_dress ? top_vc : bot_vc, 0.25f},
-        {eng_v3(0, y_hips + torso_h * 0.14f, belly_z * 0.65f),     waist_rx + cloth_pad,        waist_rz + cloth_pad,        HB_HIPS,  HB_SPINE, 0.5f, use_atlas ? 0.38f : 0.96f, top_vc, 0.20f},
-        {eng_v3(0, y_hips + torso_h * 0.38f, belly_z),             eng_lerpf(waist_rx, chest_rx, 0.45f) + cloth_pad, eng_lerpf(waist_rz, chest_rz, 0.45f) + cloth_pad, HB_SPINE, HB_CHEST, 0.6f, use_atlas ? 0.28f : 0.96f, top_vc, 0.22f},
-        {eng_v3(0, y_hips + torso_h * 0.68f, slouch_z * 0.6f + bust_z), chest_rx + cloth_pad,   chest_rz + cloth_pad + 0.022f * fem * s_sc, HB_CHEST, HB_CHEST, 1.0f, use_atlas ? 0.16f : 0.96f, top_vc, 0.35f},
-        {eng_v3(0, y_hips + torso_h * 0.94f, slouch_z),            sh_hw * 0.96f + cloth_pad,   chest_rz * 0.78f + cloth_pad, HB_CHEST, HB_NECK, 0.85f, use_atlas ? 0.06f : 0.96f, top_vc, 0.45f},
-        {eng_v3(0, y_neck, slouch_z),                              head_r * 0.46f,              head_r * 0.44f,              HB_NECK,  HB_CHEST, 0.7f, use_atlas ? 0.03f : 0.96f, top_vc, 0.10f}
+    float pelv_rx = fmaxf(hip_rx + cloth_pad * 0.5f, hip_x + thigh_r * 0.96f);
+    float pelv_rz = fmaxf(hip_rz + cloth_pad * 0.5f, thigh_r * 1.02f);
+
+    /* Rounded lower pelvis / trouser seat bridging waist seamlessly into both thighs */
+    float pv0 = use_atlas ? (is_dress ? 0.44f : 0.68f) : 0.96f;
+    float pv1 = use_atlas ? (is_dress ? 0.36f : 0.60f) : 0.96f;
+    float pv2 = use_atlas ? (is_dress ? 0.28f : 0.54f) : 0.96f;
+    loft_ring_t pelvis[3] = {
+        {eng_v3(0, y_hips - torso_h * 0.16f, 0),             pelv_rx * 0.92f, pelv_rz * 0.90f, HB_HIPS, HB_HIPS,  1.0f, pv0, is_dress ? top_vc : bot_vc, 0.15f},
+        {eng_v3(0, y_hips - torso_h * 0.02f, 0),             pelv_rx,         pelv_rz,         HB_HIPS, HB_HIPS,  1.0f, pv1, is_dress ? top_vc : bot_vc, 0.18f},
+        {eng_v3(0, y_hips + torso_h * 0.09f, belly_z * 0.5f), waist_rx + cloth_pad * 0.85f, waist_rz + cloth_pad * 0.85f, HB_HIPS, HB_SPINE, 0.7f, pv2, is_dress ? top_vc : bot_vc, 0.18f}
     };
-    append_lofted_tube(&ctx, torso, 6, use_atlas ? 0.52f : 0.96f, use_atlas ? 0.96f : 0.96f, true, true);
+    append_lofted_tube(&ctx, pelvis, 3,
+                       use_atlas ? (is_dress ? 0.52f : 0.04f) : 0.96f,
+                       use_atlas ? (is_dress ? 0.96f : 0.46f) : 0.96f, true, false);
 
-    /* Conformant lofted belt band around waist/belly + optional skirt / coat hem / cape / scarf / backpack */
+    loft_ring_t torso[7] = {
+        {eng_v3(0, y_hips + torso_h * 0.04f, belly_z * 0.45f),        eng_lerpf(pelv_rx, waist_rx, 0.65f) + cloth_pad * 0.6f, eng_lerpf(pelv_rz, waist_rz, 0.65f) + cloth_pad * 0.6f, HB_HIPS,  HB_SPINE, 0.7f, use_atlas ? 0.46f : 0.96f, top_vc, 0.18f},
+        {eng_v3(0, y_hips + torso_h * 0.15f, belly_z * 0.65f),        waist_rx + cloth_pad,                                   waist_rz + cloth_pad,                                   HB_HIPS,  HB_SPINE, 0.5f, use_atlas ? 0.40f : 0.96f, top_vc, 0.18f},
+        {eng_v3(0, y_hips + torso_h * 0.36f, belly_z),                eng_lerpf(waist_rx, chest_rx, 0.36f) + cloth_pad,       eng_lerpf(waist_rz, chest_rz, 0.36f) + cloth_pad,       HB_SPINE, HB_CHEST, 0.6f, use_atlas ? 0.30f : 0.96f, top_vc, 0.20f},
+        {eng_v3(0, y_hips + torso_h * 0.64f, slouch_z * 0.6f + bust_z), chest_rx + cloth_pad,                                 chest_rz + cloth_pad + 0.024f * fem * s_sc,             HB_CHEST, HB_CHEST, 1.0f, use_atlas ? 0.18f : 0.96f, top_vc, 0.28f},
+        {eng_v3(0, y_hips + torso_h * 0.84f, slouch_z * 0.9f),        sh_hw * 0.94f + cloth_pad,                              chest_rz * 0.80f + cloth_pad,                           HB_CHEST, HB_CHEST, 1.0f, use_atlas ? 0.10f : 0.96f, top_vc, 0.30f},
+        {eng_v3(0, y_hips + torso_h * 0.95f, slouch_z),               sh_hw * 0.56f + cloth_pad * 0.5f,                       chest_rz * 0.56f + cloth_pad * 0.5f,                    HB_CHEST, HB_NECK,  0.7f, use_atlas ? 0.06f : 0.96f, top_vc, 0.15f},
+        {eng_v3(0, y_neck, slouch_z),                                 head_r * 0.46f,                                         head_r * 0.44f,                                         HB_NECK,  HB_CHEST, 0.7f, use_atlas ? 0.03f : 0.96f, top_vc, 0.08f}
+    };
+    append_lofted_tube(&ctx, torso, 7, use_atlas ? 0.52f : 0.96f, use_atlas ? 0.96f : 0.96f, true, true);
+
+    /* Conformant lofted belt band around waist/belly */
     loft_ring_t belt_r[2] = {
-        {eng_v3(0, y_hips + torso_h * 0.05f, belly_z * 0.55f), waist_rx + cloth_pad + 0.012f * s_sc, waist_rz + cloth_pad + 0.012f * s_sc, HB_HIPS, HB_SPINE, 0.7f, 0.96f, acc_vc, 0.20f},
-        {eng_v3(0, y_hips + torso_h * 0.14f, belly_z * 0.65f), waist_rx + cloth_pad + 0.012f * s_sc, waist_rz + cloth_pad + 0.012f * s_sc, HB_HIPS, HB_SPINE, 0.5f, 0.96f, acc_vc, 0.20f}
+        {eng_v3(0, y_hips + torso_h * 0.05f, belly_z * 0.55f), waist_rx + cloth_pad + 0.011f * s_sc, waist_rz + cloth_pad + 0.011f * s_sc, HB_HIPS, HB_SPINE, 0.7f, 0.96f, acc_vc, 0.18f},
+        {eng_v3(0, y_hips + torso_h * 0.14f, belly_z * 0.65f), waist_rx + cloth_pad + 0.011f * s_sc, waist_rz + cloth_pad + 0.011f * s_sc, HB_HIPS, HB_SPINE, 0.5f, 0.96f, acc_vc, 0.18f}
     };
     append_lofted_tube(&ctx, belt_r, 2, 0.96f, 0.96f, false, false);
 
+    /* Graceful 3-ring A-line skirt / dress / robe / trenchcoat hem with matching quadrant UV */
     bool has_skirt = is_dress || strcmp(dna.bottom, "skirt_short") == 0 || strcmp(dna.bottom, "skirt_long") == 0;
-    if (has_skirt || strcmp(dna.top, "trenchcoat") == 0) {
+    bool top_skirt = is_dress || strcmp(dna.top, "trenchcoat") == 0;
+    if (has_skirt || top_skirt) {
         float sk_bot_y = (strcmp(dna.bottom, "skirt_long") == 0 || strcmp(dna.top, "robe") == 0)
-                             ? (plinth_h + leg_h * 0.16f)
-                             : (plinth_h + leg_h * 0.54f);
-        eng_vec4_t sk_col = (is_dress || strcmp(dna.top, "trenchcoat") == 0) ? top_vc : bot_vc;
-        loft_ring_t sk_r[2] = {
-            {eng_v3(0, sk_bot_y, 0), (hip_rx + 0.09f * s_sc), (hip_rz + 0.08f * s_sc), HB_HIPS, HB_HIPS, 1.0f, use_atlas ? 0.92f : 0.96f, sk_col, 0.15f},
-            {eng_v3(0, y_hips + torso_h * 0.06f, 0), hip_rx + cloth_pad * 0.8f, hip_rz + cloth_pad * 0.8f, HB_HIPS, HB_HIPS, 1.0f, use_atlas ? 0.56f : 0.96f, sk_col, 0.15f}
+                             ? (plinth_h + leg_h * 0.14f)
+                             : (plinth_h + leg_h * 0.52f);
+        float sk_top_y = y_hips + torso_h * 0.06f;
+        eng_vec4_t sk_col = top_skirt ? top_vc : bot_vc;
+        float sk_u0 = use_atlas ? (top_skirt ? 0.52f : 0.04f) : 0.96f;
+        float sk_u1 = use_atlas ? (top_skirt ? 0.96f : 0.46f) : 0.96f;
+        float sk_v0 = use_atlas ? (top_skirt ? 0.46f : 0.92f) : 0.96f;
+        float sk_vm = use_atlas ? (top_skirt ? 0.30f : 0.74f) : 0.96f;
+        float sk_v1 = use_atlas ? (top_skirt ? 0.14f : 0.56f) : 0.96f;
+        loft_ring_t sk_r[3] = {
+            {eng_v3(0, sk_bot_y, 0),                           hip_rx + 0.105f * s_sc,      hip_rz + 0.095f * s_sc,      HB_HIPS, HB_HIPS, 1.0f, sk_v0, sk_col, 0.10f},
+            {eng_v3(0, eng_lerpf(sk_bot_y, sk_top_y, 0.55f), 0), hip_rx + 0.052f * s_sc,    hip_rz + 0.048f * s_sc,      HB_HIPS, HB_HIPS, 1.0f, sk_vm, sk_col, 0.12f},
+            {eng_v3(0, sk_top_y, 0),                           hip_rx + cloth_pad * 0.9f,   hip_rz + cloth_pad * 0.9f,   HB_HIPS, HB_HIPS, 1.0f, sk_v1, sk_col, 0.15f}
         };
-        append_lofted_tube(&ctx, sk_r, 2, use_atlas ? (is_dress ? 0.52f : 0.02f) : 0.96f,
-                           use_atlas ? (is_dress ? 0.96f : 0.48f) : 0.96f, false, false);
+        append_lofted_tube(&ctx, sk_r, 3, sk_u0, sk_u1, false, false);
     }
     if (strcmp(dna.accessory, "cape") == 0) {
-        append_skinned_prim_box(&ctx, eng_v3(0, y_hips + torso_h * 0.25f, chest_rz + 0.06f * s_sc),
-                                eng_v3(sh_hw * 1.95f, torso_h * 1.35f, 0.035f * s_sc), acc_vc, HB_CHEST, 0.96f, 0.96f);
+        loft_ring_t cp[3] = {
+            {eng_v3(0, plinth_h + leg_h * 0.32f, chest_rz + 0.12f * s_sc), sh_hw * 1.18f, 0.028f * s_sc, HB_CHEST, HB_HIPS,  0.5f, 0.96f, acc_vc, 0.2f},
+            {eng_v3(0, y_hips + torso_h * 0.25f, chest_rz + 0.07f * s_sc), sh_hw * 1.02f, 0.026f * s_sc, HB_CHEST, HB_CHEST, 1.0f, 0.96f, acc_vc, 0.2f},
+            {eng_v3(0, y_hips + torso_h * 0.86f, chest_rz * 0.88f),        sh_hw * 0.88f, 0.024f * s_sc, HB_CHEST, HB_CHEST, 1.0f, 0.96f, acc_vc, 0.2f}
+        };
+        append_lofted_tube(&ctx, cp, 3, 0.96f, 0.96f, true, true);
     } else if (strcmp(dna.accessory, "scarf") == 0) {
-        append_skinned_prim_box(&ctx, eng_v3(0, y_neck + neck_h * 0.15f, slouch_z),
-                                eng_v3(head_r * 1.45f, neck_h * 0.85f, head_r * 1.35f), acc_vc, HB_NECK, 0.96f, 0.96f);
+        loft_ring_t sc[3] = {
+            {eng_v3(0, y_neck - 0.03f * s_sc, slouch_z),                 head_r * 0.68f, head_r * 0.64f, HB_NECK, HB_CHEST, 0.6f, 0.96f, acc_vc, 0.05f},
+            {eng_v3(0, y_neck + neck_h * 0.32f, slouch_z - 0.01f * s_sc), head_r * 0.64f, head_r * 0.62f, HB_NECK, HB_NECK,  1.0f, 0.96f, acc_vc, 0.05f},
+            {eng_v3(0, y_neck + neck_h * 0.68f, slouch_z),               head_r * 0.56f, head_r * 0.54f, HB_NECK, HB_HEAD,  0.7f, 0.96f, acc_vc, 0.05f}
+        };
+        append_lofted_tube(&ctx, sc, 3, 0.96f, 0.96f, true, true);
     } else if (strcmp(dna.accessory, "backpack") == 0) {
-        append_skinned_prim_box(&ctx, eng_v3(0, y_spine + torso_h * 0.12f, chest_rz + 0.10f * s_sc),
-                                eng_v3(chest_rx * 1.35f, torso_h * 0.58f, 0.16f * s_sc), acc_vc, HB_CHEST, 0.96f, 0.96f);
+        append_skinned_prim_box(&ctx, eng_v3(0, y_spine + torso_h * 0.14f, chest_rz + 0.10f * s_sc),
+                                eng_v3(chest_rx * 1.28f, torso_h * 0.54f, 0.15f * s_sc), acc_vc, HB_CHEST, 0.96f, 0.96f);
     }
 
     /* 5. Neck + Sculpted Head + Hair + Beard + Hat */
@@ -1103,14 +1314,15 @@ bool eng_gen_human(const eng_human_dna_t *dna_in, eng_human_asset_t *out) {
     };
     append_lofted_tube(&ctx, neck_r, 2, use_atlas ? 0.18f : 0.96f, use_atlas ? 0.32f : 0.96f, false, false);
     if (st->joint_mode == HJOINT_BALL) {
-        append_skinned_prim_sphere(&ctx, eng_v3(0, y_neck + neck_h * 0.5f, slouch_z), head_r * 0.38f, 5, 6, brass, HB_NECK, 0.96f, 0.96f);
+        append_skinned_prim_sphere(&ctx, eng_v3(0, y_neck + neck_h * 0.5f, slouch_z), head_r * 0.40f, 6, 8, brass, HB_NECK, 0.96f, 0.96f);
     }
 
     eng_vec3_t head_ctr = eng_v3(0.0f, y_head, slouch_z);
     append_sculpted_head(&ctx, &dna, head_ctr, head_r, c_amp, skin_vc);
     append_hair_beard_hat(&ctx, &dna, head_ctr, head_r);
 
-    /* 6. Left & Right Arms (shoulder -> upper arm -> elbow -> forearm -> wrist -> sculpted hand) */
+    /* 6. Left & Right Arms (tucked rounded deltoid -> natural A-pose -> elbow -> wrist -> sculpted hand) */
+    bool long_sleeve = is_coat || strcmp(dna.top, "armor_cuirass") == 0 || strcmp(dna.top, "eva_suit") == 0 || strcmp(dna.top, "robe") == 0;
     for (int s = 0; s < 2; s++) {
         float dir = (s == 0) ? -1.0f : 1.0f;
         uint8_t b_sh = (s == 0) ? HB_SHOULDER_L : HB_SHOULDER_R;
@@ -1118,51 +1330,83 @@ bool eng_gen_human(const eng_human_dna_t *dna_in, eng_human_asset_t *out) {
         uint8_t b_fa = (s == 0) ? HB_FOREARM_L  : HB_FOREARM_R;
         uint8_t b_ha = (s == 0) ? HB_HAND_L     : HB_HAND_R;
 
-        float ax = dir * (sh_hw + arm_r * 0.55f);
-        float y_sh = y_chest + torso_h * 0.12f;
+        float ax_sh = dir * ax_sh_mag;
+        float ax_el = ax_sh + dir * arm_splay_el;
+        float ax_wr = ax_el + dir * arm_splay_wr;
+        float y_sh = y_chest + y_sh_off;
         float y_el = y_sh - arm_len * 0.48f;
         float y_wr = y_el - arm_len * 0.48f;
+        float z_sh = slouch_z;
+        float z_el = slouch_z + 0.018f * s_sc;
+        float z_wr = slouch_z - 0.026f * s_sc;
+
         eng_vec4_t sleeve_c = is_tank ? skin_vc : top_vc;
         float sl_u0 = use_atlas ? (is_tank ? 0.10f : 0.54f) : 0.96f;
         float sl_u1 = use_atlas ? (is_tank ? 0.16f : 0.94f) : 0.96f;
-        float sl_v  = use_atlas ? 0.25f : 0.96f;
-        eng_vec4_t fore_c = (is_coat || strcmp(dna.top, "armor_cuirass") == 0 || strcmp(dna.top, "eva_suit") == 0 || strcmp(dna.top, "robe") == 0)
-                                ? top_vc : skin_vc;
-        float fo_u0 = (fore_c.x == top_vc.x && use_atlas && !is_tank) ? 0.54f : (use_atlas ? 0.10f : 0.96f);
-        float fo_u1 = (fore_c.x == top_vc.x && use_atlas && !is_tank) ? 0.94f : (use_atlas ? 0.16f : 0.96f);
+        float sl_v  = use_atlas ? (is_tank ? 0.12f : 0.25f) : 0.96f;
+        eng_vec4_t fore_c = long_sleeve ? top_vc : skin_vc;
+        float fo_u0 = (long_sleeve && use_atlas) ? 0.54f : (use_atlas ? 0.10f : 0.96f);
+        float fo_u1 = (long_sleeve && use_atlas) ? 0.94f : (use_atlas ? 0.16f : 0.96f);
+        float fo_v  = (long_sleeve && use_atlas) ? 0.25f : (use_atlas ? 0.12f : 0.96f);
+        float delt_r = arm_r * (1.06f + 0.16f * musc);
 
         if (st->joint_mode == HJOINT_CONTINUOUS) {
-            loft_ring_t ar[4] = {
-                {eng_v3(ax, y_wr, slouch_z), arm_r * 0.72f, arm_r * 0.70f, b_fa, b_ha, 0.8f, sl_v, fore_c, 0.1f},
-                {eng_v3(ax, y_el, slouch_z), arm_r * 0.90f, arm_r * 0.88f, b_ua, b_fa, 0.5f, sl_v, sleeve_c, 0.1f},
-                {eng_v3(ax, eng_lerpf(y_el, y_sh, 0.55f), slouch_z), arm_r * (1.06f + 0.16f * musc), arm_r * 1.02f, b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.15f},
-                {eng_v3(ax, y_sh, slouch_z), arm_r * (1.12f + 0.18f * musc), arm_r * 1.06f, b_sh, b_ua, 0.5f, sl_v, sleeve_c, 0.2f}
-            };
-            append_lofted_tube(&ctx, ar, 4, sl_u0, sl_u1, true, true);
+            if (!is_tank && !long_sleeve) {
+                /* Short-sleeve upper arm (cloth) + smooth bare forearm (skin) */
+                float ax_sl = eng_lerpf(ax_sh, ax_el, 0.58f);
+                float y_sl  = eng_lerpf(y_sh, y_el, 0.58f);
+                float z_sl  = eng_lerpf(z_sh, z_el, 0.58f);
+                loft_ring_t up_arm[4] = {
+                    {eng_v3(ax_sl, y_sl, z_sl),                                       arm_r * 1.02f,  arm_r * 1.00f,  b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.10f},
+                    {eng_v3(eng_lerpf(ax_sh, ax_el, 0.25f), eng_lerpf(y_sh, y_el, 0.25f), z_sh), delt_r, delt_r * 0.96f, b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.12f},
+                    {eng_v3(ax_sh, y_sh + arm_r * 0.12f, z_sh),                       delt_r * 1.02f, delt_r * 0.96f, b_sh, b_ua, 0.5f, sl_v, sleeve_c, 0.10f},
+                    {eng_v3(ax_sh - dir * arm_r * 0.42f, y_sh + arm_r * 0.72f, z_sh), arm_r * 0.52f,  arm_r * 0.52f,  b_sh, HB_CHEST, 0.6f, sl_v, sleeve_c, 0.05f}
+                };
+                append_lofted_tube(&ctx, up_arm, 4, sl_u0, sl_u1, true, true);
+                loft_ring_t lo_arm[3] = {
+                    {eng_v3(ax_wr, y_wr, z_wr), arm_r * 0.68f, arm_r * 0.66f, b_fa, b_ha, 0.8f, fo_v, fore_c, 0.08f},
+                    {eng_v3(ax_el, y_el, z_el), arm_r * 0.86f, arm_r * 0.84f, b_ua, b_fa, 0.5f, fo_v, fore_c, 0.08f},
+                    {eng_v3(ax_sl, y_sl + 0.02f * s_sc, z_sl), arm_r * 0.92f, arm_r * 0.90f, b_ua, b_ua, 1.0f, fo_v, fore_c, 0.08f}
+                };
+                append_lofted_tube(&ctx, lo_arm, 3, fo_u0, fo_u1, true, true);
+            } else {
+                /* Full continuous 5-ring arm with rounded deltoid dome tucked into collarbone */
+                loft_ring_t ar[5] = {
+                    {eng_v3(ax_wr, y_wr, z_wr),                                       arm_r * 0.70f,  arm_r * 0.68f,  b_fa, b_ha, 0.8f, sl_v, sleeve_c, 0.08f},
+                    {eng_v3(ax_el, y_el, z_el),                                       arm_r * 0.88f,  arm_r * 0.86f,  b_ua, b_fa, 0.5f, sl_v, sleeve_c, 0.10f},
+                    {eng_v3(eng_lerpf(ax_sh, ax_el, 0.45f), eng_lerpf(y_sh, y_el, 0.45f), eng_lerpf(z_sh, z_el, 0.45f)), delt_r, delt_r * 0.96f, b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.12f},
+                    {eng_v3(ax_sh, y_sh + arm_r * 0.12f, z_sh),                       delt_r * 1.02f, delt_r * 0.96f, b_sh, b_ua, 0.5f, sl_v, sleeve_c, 0.10f},
+                    {eng_v3(ax_sh - dir * arm_r * 0.42f, y_sh + arm_r * 0.72f, z_sh), arm_r * 0.52f,  arm_r * 0.52f,  b_sh, HB_CHEST, 0.6f, sl_v, sleeve_c, 0.05f}
+                };
+                append_lofted_tube(&ctx, ar, 5, sl_u0, sl_u1, true, true);
+            }
         } else {
-            /* Segmented PS1 or Ball-Jointed Mannequin arm */
-            float gap = (st->joint_mode == HJOINT_BALL) ? arm_r * 0.45f : 0.0f;
+            /* Segmented PS1 or Ball-Jointed Mannequin arm along natural A-pose */
+            float gap = (st->joint_mode == HJOINT_BALL) ? arm_r * 0.48f : 0.0f;
             loft_ring_t ua[2] = {
-                {eng_v3(ax, y_el + gap, slouch_z), arm_r * 0.88f, arm_r * 0.88f, b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.1f},
-                {eng_v3(ax, y_sh - gap, slouch_z), arm_r * 1.08f, arm_r * 1.04f, b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.15f}
+                {eng_v3(ax_el, y_el + gap, z_el), arm_r * 0.86f, arm_r * 0.86f, b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.1f},
+                {eng_v3(ax_sh, y_sh - gap, z_sh), arm_r * 1.04f, arm_r * 1.00f, b_ua, b_ua, 1.0f, sl_v, sleeve_c, 0.12f}
             };
             loft_ring_t fa[2] = {
-                {eng_v3(ax, y_wr + gap, slouch_z), arm_r * 0.72f, arm_r * 0.70f, b_fa, b_fa, 1.0f, sl_v, fore_c, 0.1f},
-                {eng_v3(ax, y_el - gap, slouch_z), arm_r * 0.86f, arm_r * 0.84f, b_fa, b_fa, 1.0f, sl_v, fore_c, 0.1f}
+                {eng_v3(ax_wr, y_wr + gap, z_wr), arm_r * 0.70f, arm_r * 0.68f, b_fa, b_fa, 1.0f, fo_v, fore_c, 0.1f},
+                {eng_v3(ax_el, y_el - gap, z_el), arm_r * 0.84f, arm_r * 0.82f, b_fa, b_fa, 1.0f, fo_v, fore_c, 0.1f}
             };
             append_lofted_tube(&ctx, ua, 2, sl_u0, sl_u1, true, true);
             append_lofted_tube(&ctx, fa, 2, fo_u0, fo_u1, true, true);
             if (st->joint_mode == HJOINT_BALL) {
-                append_skinned_prim_sphere(&ctx, eng_v3(ax, y_sh, slouch_z), arm_r * 0.92f, 5, 6, brass, b_sh, 0.96f, 0.96f);
-                append_skinned_prim_sphere(&ctx, eng_v3(ax, y_el, slouch_z), arm_r * 0.82f, 5, 6, brass, b_fa, 0.96f, 0.96f);
+                append_skinned_prim_sphere(&ctx, eng_v3(ax_sh, y_sh, z_sh), arm_r * 0.96f, 6, 8, brass, b_sh, 0.96f, 0.96f);
+                append_skinned_prim_sphere(&ctx, eng_v3(ax_el, y_el, z_el), arm_r * 0.86f, 6, 8, brass, b_fa, 0.96f, 0.96f);
             }
         }
-        /* Sculpted hand + thumb */
-        float hs = arm_r * 1.25f * st->hand_mult * a_hand;
-        eng_vec4_t hand_c = (strcmp(dna.top, "armor_cuirass") == 0 || strcmp(dna.top, "eva_suit") == 0) ? acc_vc : skin_vc;
-        append_skinned_prim_box(&ctx, eng_v3(ax, y_wr - hs * 0.75f, slouch_z),
-                                eng_v3(hs * 0.92f, hs * 1.45f, hs * 1.10f), hand_c, b_ha,
-                                (use_atlas && hand_c.x == 1.0f) ? 0.12f : 0.96f, (use_atlas && hand_c.x == 1.0f) ? 0.12f : 0.96f);
+        /* Sculpted rounded hand/gauntlet in true skin_raw (or gauntlet accent_rgb) */
+        float hs = arm_r * 1.08f * st->hand_mult * a_hand;
+        eng_vec4_t hand_c = (strcmp(dna.top, "armor_cuirass") == 0 || strcmp(dna.top, "eva_suit") == 0) ? acc_vc : skin_raw;
+        loft_ring_t hd_r[3] = {
+            {eng_v3(ax_wr, y_wr - hs * 1.48f, z_wr - hs * 0.10f), hs * 0.38f, hs * 0.44f, b_ha, b_ha, 1.0f, 0.96f, hand_c, 0.1f},
+            {eng_v3(ax_wr, y_wr - hs * 0.72f, z_wr - hs * 0.06f), hs * 0.56f, hs * 0.68f, b_ha, b_ha, 1.0f, 0.96f, hand_c, 0.15f},
+            {eng_v3(ax_wr, y_wr + hs * 0.06f, z_wr),              hs * 0.46f, hs * 0.50f, b_ha, b_fa, 0.7f, 0.96f, hand_c, 0.1f}
+        };
+        append_lofted_tube(&ctx, hd_r, 3, 0.96f, 0.96f, true, true);
     }
 
     /* 7. Left & Right Legs (hip -> thigh -> knee -> calf -> ankle -> shaped boot/shoe) */
@@ -1183,15 +1427,31 @@ bool eng_gen_human(const eng_human_dna_t *dna_in, eng_human_asset_t *out) {
         float cv  = (shorts && use_atlas) ? 0.12f : (use_atlas ? 0.78f : 0.96f);
 
         if (st->joint_mode == HJOINT_CONTINUOUS) {
-            loft_ring_t lg[4] = {
-                {eng_v3(lx, y_ak, 0), calf_r * 0.78f, calf_r * 0.80f, b_kn, b_ak, 0.8f, cv, calf_c, 0.1f},
-                {eng_v3(lx, eng_lerpf(y_ak, y_kn, 0.58f), 0.01f * s_sc), calf_r * 1.10f, calf_r * 1.12f, b_kn, b_kn, 1.0f, cv, calf_c, 0.12f},
-                {eng_v3(lx, y_kn, 0), eng_lerpf(calf_r, thigh_r, 0.45f), eng_lerpf(calf_r, thigh_r, 0.45f), b_hp, b_kn, 0.5f, use_atlas ? 0.70f : 0.96f, bot_vc, 0.12f},
-                {eng_v3(lx, y_hips + torso_h * 0.04f, 0), thigh_r * 1.12f, thigh_r * 1.12f, b_hp, HB_HIPS, 0.75f, use_atlas ? 0.56f : 0.96f, bot_vc, 0.15f}
-            };
-            append_lofted_tube(&ctx, lg, 4, cu0, cu1, true, true);
+            float top_tr = thigh_r * 0.98f;
+            if (shorts) {
+                /* Shorts upper thigh (bottom cloth) + bare lower leg (skin) */
+                loft_ring_t th[2] = {
+                    {eng_v3(lx, y_kn + leg_seg * 0.25f, 0), eng_lerpf(calf_r, thigh_r, 0.68f), eng_lerpf(calf_r, thigh_r, 0.68f), b_hp, b_hp, 1.0f, use_atlas ? 0.70f : 0.96f, bot_vc, 0.12f},
+                    {eng_v3(lx * 0.94f, y_hips - torso_h * 0.02f, 0), top_tr, top_tr, b_hp, HB_HIPS, 0.75f, use_atlas ? 0.56f : 0.96f, bot_vc, 0.12f}
+                };
+                loft_ring_t cf[3] = {
+                    {eng_v3(lx, y_ak, 0), calf_r * 0.78f, calf_r * 0.80f, b_kn, b_ak, 0.8f, cv, calf_c, 0.08f},
+                    {eng_v3(lx, eng_lerpf(y_ak, y_kn, 0.58f), 0.01f * s_sc), calf_r * 1.08f, calf_r * 1.10f, b_kn, b_kn, 1.0f, cv, calf_c, 0.10f},
+                    {eng_v3(lx, y_kn + leg_seg * 0.28f, 0), eng_lerpf(calf_r, thigh_r, 0.52f), eng_lerpf(calf_r, thigh_r, 0.52f), b_hp, b_kn, 0.5f, cv, calf_c, 0.10f}
+                };
+                append_lofted_tube(&ctx, th, 2, bu0, bu1, true, true);
+                append_lofted_tube(&ctx, cf, 3, cu0, cu1, true, true);
+            } else {
+                loft_ring_t lg[4] = {
+                    {eng_v3(lx, y_ak, 0), calf_r * 0.78f, calf_r * 0.80f, b_kn, b_ak, 0.8f, cv, calf_c, 0.10f},
+                    {eng_v3(lx, eng_lerpf(y_ak, y_kn, 0.58f), 0.01f * s_sc), calf_r * 1.08f, calf_r * 1.10f, b_kn, b_kn, 1.0f, cv, calf_c, 0.12f},
+                    {eng_v3(lx, y_kn, 0), eng_lerpf(calf_r, thigh_r, 0.45f), eng_lerpf(calf_r, thigh_r, 0.45f), b_hp, b_kn, 0.5f, use_atlas ? 0.70f : 0.96f, bot_vc, 0.12f},
+                    {eng_v3(lx * 0.94f, y_hips - torso_h * 0.02f, 0), top_tr, top_tr, b_hp, HB_HIPS, 0.75f, use_atlas ? 0.56f : 0.96f, bot_vc, 0.12f}
+                };
+                append_lofted_tube(&ctx, lg, 4, bu0, bu1, true, true);
+            }
         } else {
-            float gap = (st->joint_mode == HJOINT_BALL) ? calf_r * 0.50f : 0.0f;
+            float gap = (st->joint_mode == HJOINT_BALL) ? calf_r * 0.52f : 0.0f;
             loft_ring_t th[2] = {
                 {eng_v3(lx, y_kn + gap, 0), thigh_r * 0.82f, thigh_r * 0.82f, b_hp, b_hp, 1.0f, use_atlas ? 0.70f : 0.96f, bot_vc, 0.1f},
                 {eng_v3(lx, y_hips - gap, 0), thigh_r * 1.06f, thigh_r * 1.06f, b_hp, b_hp, 1.0f, use_atlas ? 0.56f : 0.96f, bot_vc, 0.15f}
@@ -1203,18 +1463,22 @@ bool eng_gen_human(const eng_human_dna_t *dna_in, eng_human_asset_t *out) {
             append_lofted_tube(&ctx, th, 2, bu0, bu1, true, true);
             append_lofted_tube(&ctx, cf, 2, cu0, cu1, true, true);
             if (st->joint_mode == HJOINT_BALL) {
-                append_skinned_prim_sphere(&ctx, eng_v3(lx, y_hips, 0), thigh_r * 0.85f, 5, 6, brass, b_hp, 0.96f, 0.96f);
-                append_skinned_prim_sphere(&ctx, eng_v3(lx, y_kn, 0),   calf_r * 0.92f, 5, 6, brass, b_kn, 0.96f, 0.96f);
+                append_skinned_prim_sphere(&ctx, eng_v3(lx, y_hips, 0), thigh_r * 0.90f, 6, 8, brass, b_hp, 0.96f, 0.96f);
+                append_skinned_prim_sphere(&ctx, eng_v3(lx, y_kn, 0),   calf_r * 0.96f, 6, 8, brass, b_kn, 0.96f, 0.96f);
             }
         }
-        /* Boot / Shoe / Barefoot pointing forward along -Z */
-        eng_vec4_t fc = (strcmp(dna.shoes, "barefoot") == 0) ? skin_vc
-                      : (strcmp(dna.shoes, "sabatons") == 0 ? (eng_vec4_t){0.64f, 0.68f, 0.74f, 1.0f} : shoe_vc);
-        float fw = calf_r * 1.75f * st->foot_mult;
-        float fh = 0.085f * s_sc * (strcmp(dna.shoes, "tall_boots") == 0 ? 1.45f : 1.0f);
-        float fl = 0.23f * s_sc * st->foot_mult;
-        append_skinned_prim_box(&ctx, eng_v3(lx, plinth_h + fh * 0.5f, -fl * 0.24f),
-                                eng_v3(fw, fh, fl), fc, b_ak, 0.96f, 0.96f);
+        /* Rounded Boot / Shoe / Barefoot pointing forward along -Z */
+        eng_vec4_t fc = (strcmp(dna.shoes, "barefoot") == 0) ? skin_raw
+                      : (strcmp(dna.shoes, "sabatons") == 0 ? (is_mannequin ? shoe_vc : (eng_vec4_t){0.64f, 0.68f, 0.74f, 1.0f}) : shoe_vc);
+        float fw = calf_r * 0.95f * st->foot_mult;
+        float fh = 0.088f * s_sc * (strcmp(dna.shoes, "tall_boots") == 0 ? 1.48f : 1.0f);
+        float fl = 0.115f * s_sc * st->foot_mult;
+        loft_ring_t ft[3] = {
+            {eng_v3(lx, plinth_h,               -fl * 0.44f), fw * 1.04f, fl * 1.08f, b_ak, b_ak, 1.0f, 0.96f, fc, 0.12f},
+            {eng_v3(lx, plinth_h + fh * 0.58f,  -fl * 0.36f), fw * 0.96f, fl * 0.98f, b_ak, b_ak, 1.0f, 0.96f, fc, 0.10f},
+            {eng_v3(lx, plinth_h + fh,          -fl * 0.06f), calf_r * 0.94f, calf_r * 0.94f, b_ak, b_kn, 0.7f, 0.96f, fc, 0.08f}
+        };
+        append_lofted_tube(&ctx, ft, 3, 0.96f, 0.96f, true, true);
     }
 
     /* 8. Optional 28mm Tabletop Miniature Plinth Base */
