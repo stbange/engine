@@ -29,10 +29,13 @@ typedef enum {
 } eng_human_style_t;
 
 typedef enum {
-    ENG_HUMAN_DETAIL_LOW    = 0, /* Base low-poly (1x slices/rings, 64-128px atlas) */
-    ENG_HUMAN_DETAIL_MEDIUM = 1, /* Mid-poly sculpted (2x slices + Catmull-Rom subdiv, 256px atlas) */
-    ENG_HUMAN_DETAIL_HIGH   = 2, /* High-poly anatomical (3x slices + 3x spline subdiv, 512px atlas) */
-    ENG_HUMAN_DETAIL_COUNT  = 3
+    ENG_HUMAN_DETAIL_LOW            = 0, /* Base low-poly (1x slices/rings, 64-128px atlas) */
+    ENG_HUMAN_DETAIL_MEDIUM         = 1, /* Mid-poly sculpted (2x slices + Catmull-Rom subdiv, 256px atlas) */
+    ENG_HUMAN_DETAIL_HIGH           = 2, /* High-poly lofted (3x slices + 3x spline subdiv, 512px atlas) */
+    ENG_HUMAN_DETAIL_SCULPTED       = 3, /* Sculpted anatomy: muscle/clavicle/bust relief, 5-finger hands, 3D eyeballs, 512px SSS atlas */
+    ENG_HUMAN_DETAIL_CINEMATIC      = 4, /* Cinematic: dense muscle/facial relief, 3D eyelids/toes, feathered hair, 768px pore+SSS atlas */
+    ENG_HUMAN_DETAIL_NEAR_REALISTIC = 5, /* AA Near-Realistic: full C2 anatomy, corneal 3D eyes, helical ears, 1024px chromophore+pore+SSS atlas */
+    ENG_HUMAN_DETAIL_COUNT          = 6
 } eng_human_detail_t;
 
 typedef enum {
@@ -49,7 +52,7 @@ typedef enum {
 typedef struct {
     uint64_t seed;
     eng_human_style_t style;
-    eng_human_detail_t detail;     /* 0=low, 1=medium, 2=high (30 style x detail variants) */
+    eng_human_detail_t detail;     /* 0=low, 1=medium, 2=high, 3=sculpted, 4=cinematic, 5=near_realistic */
     eng_human_archetype_t archetype;
     float caricature;      /* 0.0 = natural proportions .. 1.0 = heavy editorial caricature */
 
@@ -132,8 +135,12 @@ void eng_human_dna_set_build(eng_human_dna_t *dna, const char *build);
 /* Derive a ruler/noble human DNA directly from an eng.gen.history polity (traits -> archetype/expression, banner -> colors). */
 void eng_human_dna_from_polity(const eng_hist_polity_t *polity, eng_human_style_t style, eng_human_dna_t *out);
 
-/* Generate 20-bone skinned mesh, animation gait, optional procedural texture atlas, and bone sockets. */
+/* Generate rigged human mesh (20 core bones, or 46 twist/finger/toe bones on sculpted+), gait, PBR+SSS atlas, and sockets. */
 bool eng_gen_human(const eng_human_dna_t *dna, eng_human_asset_t *out);
+
+/* Generate primary human asset (out) plus up to 4 skeleton-compatible GPU LOD meshes (LOD0..LOD3) sharing out's atlas. */
+bool eng_gen_human_lods(const eng_human_dna_t *dna, eng_human_asset_t *out,
+                        eng_mesh_data_t out_lods[4], int *out_lod_count);
 void eng_human_asset_free(eng_human_asset_t *asset);
 
 #ifdef __cplusplus

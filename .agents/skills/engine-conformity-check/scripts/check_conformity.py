@@ -59,6 +59,11 @@ VALID_HUMAN_STYLES = {
     "chibi_tactics", "chibi", "noir_angular", "noir", "tabletop_mini", "mini",
     "miniature", "anime_cel", "anime", "cel", "wooden_mannequin", "mannequin", "puppet",
 }
+VALID_HUMAN_DETAILS = {
+    "low", "lo", "0", "medium", "med", "mid", "1", "high", "hi", "2",
+    "sculpted", "very_high", "vhigh", "3", "cinematic", "ultra", "4",
+    "near_realistic", "realistic_hd", "aa", "max", "5",
+}
 VALID_GAME_RETRO_KEYS = {
     "preset", "render_scale", "pixel_height", "sharp_upscale", "ssao", "volumetric_fog", "fog_sun_scatter",
     "vertex_snap", "nearest_textures", "dither_bayer",
@@ -320,6 +325,11 @@ def audit_game(root, gdir, opt_keys, recipes, actions):
                 report("ERROR", "invalid-enum-value", ln,
                        f"{fn} style '{m.group(1)}' unsupported",
                        f"Use one of {sorted(VALID_HUMAN_STYLES)}.")
+            md = re.search(r'\bdetail\s*=\s*"([^"]+)"', arg)
+            if md and md.group(1) not in VALID_HUMAN_DETAILS:
+                report("ERROR", "invalid-enum-value", ln,
+                       f"{fn} detail '{md.group(1)}' unsupported",
+                       f"Use one of {sorted(VALID_HUMAN_DETAILS)}.")
 
     # 3. Unbound input action names (skip concatenated dynamic strings like `p .. "_up"`)
     for fn in ("eng.input.down", "eng.input.pressed", "eng.input.axis2d"):

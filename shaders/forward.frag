@@ -64,9 +64,15 @@ void main() {
     float metallic = u_mat_mr.x;
     float roughness = u_mat_mr.y;
 
+    float sss = 0.0;
     if (u_mat_extra.x > 0.5) {
         vec4 nr_map = texture(u_norm_rough_tex, v_uv);
-        N = eng_perturb_normal(N, v_world_pos, v_uv, nr_map.xyz * 2.0 - 1.0, 0.85);
+        vec2 ts_xy = nr_map.xy * 2.0 - 1.0;
+        if (nr_map.z < 0.50) {
+            sss = clamp((0.50 - nr_map.z) * 2.5, 0.0, 1.0);
+        }
+        float ts_z = (sss > 0.0) ? sqrt(max(1.0 - dot(ts_xy, ts_xy), 0.1)) : (nr_map.z * 2.0 - 1.0);
+        N = eng_perturb_normal(N, v_world_pos, v_uv, vec3(ts_xy, ts_z), 0.85);
         roughness = clamp(mix(roughness, nr_map.w, 0.65), 0.045, 1.0);
     }
     eng_apply_wetness(albedo, roughness, metallic, u_mat_extra.y);
@@ -95,7 +101,15 @@ void main() {
             }
         }
         if (atten > 0.0005) {
-            Lo += eng_pbr_eval(N, V, L, albedo, metallic, roughness, u_light_color_cone[i].rgb * atten);
+            vec3 rad = u_light_color_cone[i].rgb * atten;
+            Lo += eng_pbr_eval(N, V, L, albedo, metallic, roughness, rad);
+            if (sss > 0.005) {
+                /* Pre-integrated hemoglobin skin wrap + thin-tissue ear/nose back-translucency */
+                float ndl = dot(N, L);
+                float wrap = max((ndl + 0.45) / 1.45, 0.0) * (1.0 - max(ndl, 0.0));
+                float back = pow(clamp(dot(V, -L), 0.0, 1.0), 3.0) * 0.24;
+                Lo += albedo * vec3(1.06, 0.38, 0.26) * rad * (wrap * 0.72 + back) * sss;
+            }
         }
     }
 

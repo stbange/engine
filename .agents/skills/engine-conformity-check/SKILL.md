@@ -30,7 +30,7 @@ When run inside the engine repository, the script inspects `src/eng_lua.c` and `
 
 ### A. API Contract & Silent No-Ops (`ERROR`)
 - **`unknown-option-key`**: Option tables passed to `eng.render.set_retro`, `eng.scene.set_mesh`, `eng.render.add_light`, `eng.physics.add_body`, `eng.particles.create`, or `game.json` `"retro"` MUST only use keys parsed by `src/eng_lua.c` (e.g. `vertex_snap`, never `ps1_snap` or `snap_res`).
-- **`invalid-enum-value`**: String enums passed to `eng.physics.add_body` (`shape`, `motion`), `eng.procgen.texture`, `eng.procgen.animal`, `eng.gen.human`/`spawn_human` (`style`), `eng.audio.synth`, `eng.xr.set_mode`, and `eng.render.set_pipeline` MUST match values implemented in C (no silent fallbacks).
+- **`invalid-enum-value`**: String enums passed to `eng.physics.add_body` (`shape`, `motion`), `eng.procgen.texture`, `eng.procgen.animal`, `eng.gen.human`/`spawn_human` (`style`, `detail`), `eng.audio.synth`, `eng.xr.set_mode`, and `eng.render.set_pipeline` MUST match values implemented in C (no silent fallbacks).
 - **`unbound-input-action`**: Every literal action passed to `eng.input.down/pressed/axis2d` MUST be bound in `src/eng_lua.c` (otherwise headless `eng.input.inject` passes while real players have no key).
 - **`nondeterministic-rng`**: Replace `math.random`, `math.randomseed`, `os.time`, and `os.clock` with `eng.math.rand`/`eng.math.range` and explicit integer seeds.
 - **`lua52-incompatible`**: Keep scripts in strict Lua 5.1 + `bit.*` (no `table.unpack`, `bit32`, `goto`, or `//`) so Desktop LuaJIT 2.1 and Web PUC-Rio Lua 5.1.5 behave identically.

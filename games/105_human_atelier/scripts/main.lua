@@ -19,12 +19,14 @@ local EXPRESSIONS = { "neutral", "smile", "smirk", "scowl", "surprised" }
 
 local function rebuild_gallery()
     local expr = EXPRESSIONS[S.expr_idx]
+    local det = S.details[S.detail_idx]
     for i = 1, #S.models do
         local m = S.models[i]
         local p = SHOWCASE_PROFILES[i]
         local opts = {
             seed = S.base_seed + i * 37,
             style = p.style,
+            detail = det,
             archetype = p.archetype,
             sex = p.sex,
             build = p.build,
@@ -92,6 +94,8 @@ function init()
 
     -- Spawn all 10 styles in 2 museum rows facing South (+Z) toward visitor
     S.styles = eng.gen.human_styles()
+    S.details = eng.gen.human_details()
+    S.detail_idx = 1
     S.base_seed = 1050
     S.caricature_mode = false
     S.walking = true
@@ -114,6 +118,7 @@ function init()
         local h = eng.gen.spawn_human(eng, {
             seed = S.base_seed + i * 37,
             style = p.style,
+            detail = S.details[S.detail_idx],
             archetype = p.archetype,
             sex = p.sex,
             build = p.build,
@@ -132,12 +137,13 @@ function init()
         S.models[i] = { entity = h.entity, info = h, px = px, pz = pz }
     end
 
-    -- Centerpiece Monarch chained from eng.gen.history holding a crafted blade!
+    -- Centerpiece Monarch at AA Near-Realistic tier (4 GPU LODs, 46 bones, 1024px SSS/pore atlas) holding a crafted blade!
     S.history = eng.gen.history({ seed = 105, years = 300, polities = 3 })
     local blade = eng.gen.craft_weapon("sword", "mythril", "leather", 4, 105)
     S.monarch = eng.gen.spawn_human(eng, {
         from_polity = S.history.polities[1],
         style = "realistic_lowres",
+        detail = "near_realistic",
         caricature = 0.25,
         weapon = blade,
         pos = { 0.0, 0.0, -8.8 },
@@ -170,6 +176,10 @@ function update(dt)
         S.caricature_mode = not S.caricature_mode
         rebuild_gallery()
     end
+    if eng.input.pressed("jump") then
+        S.detail_idx = (S.detail_idx % #S.details) + 1
+        rebuild_gallery()
+    end
     if eng.input.pressed("switch_crew") then
         S.base_seed = S.base_seed + 101
         rebuild_gallery()
@@ -185,8 +195,9 @@ end
 
 function draw()
     local mode = S.caricature_mode and "CARICATURE (0.90)" or "NATURAL STYLE DEFAULT"
-    eng.ui.label(eng.i18n.t("title") .. " | Mode: " .. mode, 18, 16, 1.0, { 0.98, 0.96, 0.90, 1.0 })
-    eng.ui.label("Expression: " .. EXPRESSIONS[S.expr_idx] .. " | Anim: " .. (S.walking and "Walk+Talk" or "Idle Breathe") .. " | Monarch: " .. S.monarch.name, 18, 38, 0.82, { 0.84, 0.92, 1.0, 1.0 })
+    local det_str = S.details[S.detail_idx] .. " (" .. tostring(S.detail_idx - 1) .. "/5)"
+    eng.ui.label(eng.i18n.t("title") .. " | Detail: " .. det_str .. " | Mode: " .. mode, 18, 16, 1.0, { 0.98, 0.96, 0.90, 1.0 })
+    eng.ui.label("Expression: " .. EXPRESSIONS[S.expr_idx] .. " | Anim: " .. (S.walking and "Walk+Talk" or "Idle Breathe") .. " | Monarch (near_realistic): " .. S.monarch.name, 18, 38, 0.82, { 0.84, 0.92, 1.0, 1.0 })
     eng.ui.label("Front Row: realistic_lowres | caricature | ps1_retro | faceted_crystal | heroic_comic", 18, 60, 0.74, { 0.96, 0.88, 0.65, 1.0 })
     eng.ui.label("Back Row:  chibi_tactics | noir_angular | tabletop_mini | anime_cel | wooden_mannequin", 18, 78, 0.74, { 0.80, 0.95, 0.82, 1.0 })
     eng.ui.label(eng.i18n.t("hud_controls"), 18, 100, 0.72, { 0.86, 0.86, 0.90, 0.92 })

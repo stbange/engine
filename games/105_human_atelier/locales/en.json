@@ -1,4 +1,4 @@
 {
-  "title": "Human Atelier — 10 Procedural Styles",
-  "hud_controls": "WASD+Mouse: Inspect 10 Styles | E: Toggle Caricature | Tab: Re-seed Outfits & Builds | Enter/LMB: Walk & Expression"
+  "title": "Human Atelier — 10 Styles x 6 Detail Tiers",
+  "hud_controls": "WASD+Mouse: Inspect | Space: Cycle 6 Detail Tiers | E: Caricature | Tab: Re-seed | Enter/LMB: Walk & Expression"
 }

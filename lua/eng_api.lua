@@ -676,9 +676,12 @@ function eng.gen.economy_price(base_value: number, scarcity?: number, war_factor
 --- Roll context-aware gold, weapons, armor & utilities loot drop
 function eng.gen.loot_roll(context?: string, tier?: integer, genre?: string, seed?: integer): table end
 
---- Return ordered list of all 10 procedural low-poly human art style keys
+--- Return ordered list of all 10 procedural human art style keys
 function eng.gen.human_styles(): table end
 
---- Generate 20-bone rigged human across 10 styles with body/hair/outfit morphs, caricature & PBR atlas
+--- Return ordered list of all 6 polygon/material detail tiers (low..near_realistic)
+function eng.gen.human_details(): table end
+
+--- Generate rigged human across 10 styles x 6 detail tiers (low..near_realistic) with SSS, 5-finger hands & auto-LODs
 function eng.gen.human(ent: number, opts?: table): table end
 

@@ -3395,6 +3395,14 @@ static int l_gen_human_styles(lua_State *L) {
     }
     return 1;
 }
+static int l_gen_human_details(lua_State *L) {
+    lua_newtable(L);
+    for (int i = 0; i < ENG_HUMAN_DETAIL_COUNT; i++) {
+        lua_pushstring(L, eng_human_detail_name((eng_human_detail_t)i));
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 1;
+}
 static void read_str_fld(lua_State *L, int tidx, const char *key, char *dst, size_t cap) {
     lua_getfield(L, tidx, key);
     if (lua_type(L, -1) == LUA_TSTRING) snprintf(dst, cap, "%s", lua_tostring(L, -1));
@@ -3500,15 +3508,22 @@ static int l_gen_human(lua_State *L) {
     }
 
     eng_human_asset_t ha;
-    if (!eng_gen_human(&dna, &ha)) return 0;
-
     ent_visual_t *v = find_or_alloc_visual(rt, e);
     uint32_t mid = 0u, tid = 0u;
-    if (v && v->mesh_id != 0u) {
-        eng_asset_update_mesh(rt->assets, v->mesh_id, &ha.mesh);
-        mid = v->mesh_id;
+    int lod_count = 1;
+    if ((!v || v->mesh_id == 0u) && dna.detail >= ENG_HUMAN_DETAIL_SCULPTED) {
+        eng_mesh_data_t lods[4];
+        if (!eng_gen_human_lods(&dna, &ha, lods, &lod_count)) return 0;
+        mid = eng_asset_upload_mesh_lods(rt->assets, "gen_human", lods, lod_count);
+        for (int li = 1; li < lod_count; li++) eng_mesh_data_free(&lods[li]);
     } else {
-        mid = eng_asset_upload_mesh(rt->assets, "gen_human", &ha.mesh);
+        if (!eng_gen_human(&dna, &ha)) return 0;
+        if (v && v->mesh_id != 0u) {
+            eng_asset_update_mesh(rt->assets, v->mesh_id, &ha.mesh);
+            mid = v->mesh_id;
+        } else {
+            mid = eng_asset_upload_mesh(rt->assets, "gen_human", &ha.mesh);
+        }
     }
     if (ha.albedo_rgba && ha.pbr_rgba && ha.tex_size > 0) {
         tid = eng_asset_create_texture_rgba(rt->assets, "human_albedo", ha.tex_size, ha.tex_size, ha.albedo_rgba, ha.nearest_tex);
@@ -3519,7 +3534,7 @@ static int l_gen_human(lua_State *L) {
         v->mesh_id = mid;
         v->tex_id = tid;
         v->color = (eng_vec4_t){1.0f, 1.0f, 1.0f, 1.0f};
-        v->roughness = (ha.dna.style == ENG_HUMAN_WOODEN_MANNEQUIN) ? 0.42f : 0.72f;
+        v->roughness = (ha.dna.style == ENG_HUMAN_WOODEN_MANNEQUIN) ? 0.42f : 0.64f;
         v->metallic = (ha.dna.style == ENG_HUMAN_WOODEN_MANNEQUIN) ? 0.18f : 0.0f;
         v->cast_shadow = true;
         v->has_rig = true;
@@ -3536,6 +3551,8 @@ static int l_gen_human(lua_State *L) {
     lua_pushstring(L, eng_human_style_name(ha.dna.style)); lua_setfield(L, -2, "style");
     lua_pushstring(L, eng_human_detail_name(ha.dna.detail)); lua_setfield(L, -2, "detail");
     lua_pushinteger(L, (lua_Integer)(ha.mesh.idx_count / 3u)); lua_setfield(L, -2, "triangles");
+    lua_pushinteger(L, (lua_Integer)ha.skeleton.bone_count); lua_setfield(L, -2, "bones");
+    lua_pushinteger(L, (lua_Integer)lod_count); lua_setfield(L, -2, "lods");
     lua_pushnumber(L, ha.dna.height_m); lua_setfield(L, -2, "height");
     lua_pushstring(L, ha.dna.hair); lua_setfield(L, -2, "hair");
     lua_pushstring(L, ha.dna.top); lua_setfield(L, -2, "top");
@@ -3755,8 +3772,9 @@ static const lua_fn_desc_t k_api_table[] = {
     {"gen",       "salvage_weapon",   l_gen_salvage_weapon,    "(weapon: table, skill?: number, seed?: integer): table", "Disassemble weapon into raw materials and salvage components"},
     {"gen",       "economy_price",    l_gen_economy_price,     "(base_value: number, scarcity?: number, war_factor?: number, distance_factor?: number): number", "Compute dynamic scarcity/war/distance merchant price"},
     {"gen",       "loot_roll",        l_gen_loot_roll,         "(context?: string, tier?: integer, genre?: string, seed?: integer): table", "Roll context-aware gold, weapons, armor & utilities loot drop"},
-    {"gen",       "human_styles",     l_gen_human_styles,      "(): table", "Return ordered list of all 10 procedural low-poly human art style keys"},
-    {"gen",       "human",            l_gen_human,             "(ent: number, opts?: table): table", "Generate 20-bone rigged human across 10 styles with body/hair/outfit morphs, caricature & PBR atlas"}
+    {"gen",       "human_styles",     l_gen_human_styles,      "(): table", "Return ordered list of all 10 procedural human art style keys"},
+    {"gen",       "human_details",    l_gen_human_details,     "(): table", "Return ordered list of all 6 polygon/material detail tiers (low..near_realistic)"},
+    {"gen",       "human",            l_gen_human,             "(ent: number, opts?: table): table", "Generate rigged human across 10 styles x 6 detail tiers (low..near_realistic) with SSS, 5-finger hands & auto-LODs"}
 };
 
 /* Strict __index metatable suggesting closest valid function via Levenshtein distance! */
