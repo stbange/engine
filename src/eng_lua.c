@@ -343,6 +343,14 @@ static int l_input_axis(lua_State *L) {
     note_input_action(rt, ny); note_input_action(rt, py);
     float x = (eng_input_down(rt->input, px) ? 1.0f : 0.0f) - (eng_input_down(rt->input, nx) ? 1.0f : 0.0f);
     float y = (eng_input_down(rt->input, py) ? 1.0f : 0.0f) - (eng_input_down(rt->input, ny) ? 1.0f : 0.0f);
+    if (strcmp(nx, "left") == 0 && strcmp(px, "right") == 0) {
+        float ax = eng_input_axis(rt->input, "move_x");
+        if (fabsf(ax) > 0.001f) x = ax;
+    }
+    if (strcmp(ny, "down") == 0 && strcmp(py, "up") == 0) {
+        float ay = eng_input_axis(rt->input, "move_y");
+        if (fabsf(ay) > 0.001f) y = ay;
+    }
     float len = sqrtf(x * x + y * y);
     if (len > 1.0f) { x /= len; y /= len; }
     lua_pushnumber(L, x);
@@ -721,6 +729,10 @@ static int l_cam_fps_steer(lua_State *L) {
     pitch = eng_clampf(pitch - md.y * sens, -80.0f, 80.0f);
     float ix = (eng_input_down(rt->input, "right") ? 1.0f : 0.0f) - (eng_input_down(rt->input, "left") ? 1.0f : 0.0f);
     float iy = (eng_input_down(rt->input, "up") ? 1.0f : 0.0f) - (eng_input_down(rt->input, "down") ? 1.0f : 0.0f);
+    float ax = eng_input_axis(rt->input, "move_x");
+    float ay = eng_input_axis(rt->input, "move_y");
+    if (fabsf(ax) > 0.001f) ix = ax;
+    if (fabsf(ay) > 0.001f) iy = ay;
     float len = sqrtf(ix * ix + iy * iy);
     if (len > 1.0f) { ix /= len; iy /= len; }
     float rad = yaw * ENG_DEG2RAD;

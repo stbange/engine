@@ -69,6 +69,10 @@ def main():
     if not os.path.isfile(install_md) or os.path.getsize(install_md) < 200:
         print(f"[WEB FAIL] missing or empty {install_md}", file=sys.stderr)
         return 1
+    mf_path = os.path.join(dist_dir, "manifests", "004_chrono_kart_64.json")
+    if not os.path.isfile(mf_path) or '"touch_preset":"steering"' not in open(mf_path, encoding="utf-8").read():
+        print(f"[WEB FAIL] manifest missing touch_preset metadata: {mf_path}", file=sys.stderr)
+        return 1
     chrome = find_chrome()
     if not chrome:
         print("[SKIP] No Chrome/Chromium binary found for web smoke test")
@@ -86,11 +90,22 @@ def main():
                 url = f"http://127.0.0.1:{port}/play.html?game={slug}"
                 if not run_case(chrome, url, out_png, slug, ("--window-size=960,600",)):
                     return 1
-            mob_png = os.path.join(tmp, "mobile_001.png")
-            mob_url = f"http://127.0.0.1:{port}/play.html?game=001_catacomb_blitz&touch=1"
-            if not run_case(chrome, mob_url, mob_png, "mobile-portrait-3x",
-                            ("--window-size=390,844", "--force-device-scale-factor=3"), budget_ms=600):
-                return 1
+            mobile_cases = [
+                ("mobile-hub", f"http://127.0.0.1:{port}/index.html",
+                 ("--window-size=390,844", "--force-device-scale-factor=2"), 1000),
+                ("mobile-portrait-3x", f"http://127.0.0.1:{port}/play.html?game=001_catacomb_blitz&touch=1",
+                 ("--window-size=390,844", "--force-device-scale-factor=3"), 600),
+                ("mobile-landscape-dual-stick", f"http://127.0.0.1:{port}/play.html?game=105_human_atelier&touch=1",
+                 ("--window-size=844,390", "--force-device-scale-factor=1"), 1800),
+                ("mobile-portrait-steering", f"http://127.0.0.1:{port}/play.html?game=004_chrono_kart_64&touch=1",
+                 ("--window-size=390,844", "--force-device-scale-factor=1"), 1800),
+                ("mobile-portrait-dpad", f"http://127.0.0.1:{port}/play.html?game=002_sky_islands_vox&touch=1",
+                 ("--window-size=390,844", "--force-device-scale-factor=1"), 1800),
+            ]
+            for label, url, extra, budget in mobile_cases:
+                out_png = os.path.join(tmp, f"{label}.png")
+                if not run_case(chrome, url, out_png, label, extra, budget_ms=budget):
+                    return 1
     finally:
         srv.shutdown()
 

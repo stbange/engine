@@ -294,6 +294,15 @@ int main(void) {
         "eng.input.inject('up', false); eng.input.inject('right', false)\n"
         "return 'ok'", lrep, sizeof(lrep)));
     assert(strcmp(lrep, "ok") == 0);
+    eng_input_set_virtual_stick(inp, 0.4f, 0.25f);
+    assert(eng_runtime_exec_lua(rt, "=vstick_lua_test",
+        "local ax, ay = eng.input.axis2d('left', 'right', 'down', 'up')\n"
+        "assert(math.abs(ax - 0.4) < 0.02 and math.abs(ay - 0.25) < 0.02)\n"
+        "local y, p, dx, dz = eng.camera.fps_steer(0.0, 0.0, 10.0, 1.0, 0.0)\n"
+        "assert(math.abs(dx - 4.0) < 0.1 and math.abs(dz + 2.5) < 0.1)\n"
+        "return 'ok'", lrep, sizeof(lrep)));
+    assert(strcmp(lrep, "ok") == 0);
+    eng_input_set_virtual_stick(inp, 0.0f, 0.0f);
     eng_runtime_format_controls(rt, hctrl, sizeof(hctrl));
     assert(strstr(hctrl, "[Mouse] Look") != NULL);
 

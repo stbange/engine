@@ -53,6 +53,14 @@ def detect_tags(meta, lua_src):
     return sorted(set(tags))
 
 
+def detect_extra_actions(lua_src):
+    extras = []
+    for act, label in (("switch_crew", "SWAP"), ("toggle_cam", "CAM"), ("toggle_split", "SPLIT")):
+        if f'"{act}"' in lua_src or f"'{act}'" in lua_src:
+            extras.append({"act": act, "label": label})
+    return extras
+
+
 def capture_one_thumb(engine_bin, slug, out_png):
     gdir = os.path.join(ROOT, "games", slug)
     env = os.environ.copy()
@@ -85,88 +93,197 @@ def build_index_html(games_meta):
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0d14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Engine (stbange/engine) — {total} Playable Retro 3D, Voxel, Portal &amp; WebXR Games</title>
   <style>
     :root {{
       --bg:#0a0d14; --card:#131926; --card-hi:#192234; --border:#253147;
       --accent:#4be3b0; --accent2:#6cb6ff; --gold:#f2cc60; --text:#e6edf3; --muted:#8b949e;
     }}
-    * {{ box-sizing:border-box; }}
-    body {{ margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; line-height:1.45; }}
-    header {{ max-width:1280px; margin:0 auto; padding:36px 20px 20px; border-bottom:1px solid var(--border); }}
+    * {{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }}
+    html {{ overscroll-behavior-y:contain; }}
+    body {{
+      margin:0; background:var(--bg); color:var(--text);
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; line-height:1.45;
+      padding-bottom:env(safe-area-inset-bottom);
+    }}
+    header {{
+      max-width:1280px; margin:0 auto;
+      padding:calc(28px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 18px max(20px, env(safe-area-inset-left));
+      border-bottom:1px solid var(--border);
+    }}
     h1 {{ margin:0 0 8px; font-size:28px; letter-spacing:-0.02em; }}
     h1 span {{ color:var(--accent); }}
-    .sub {{ color:var(--muted); max-width:920px; margin:0 0 16px; font-size:15px; }}
-    .clone-box {{ background:#0f141f; border:1px solid var(--border); border-radius:8px; padding:10px 14px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; color:var(--accent2); display:inline-block; max-width:100%; overflow-x:auto; margin-bottom:14px; }}
-    .toolbar {{ max-width:1280px; margin:18px auto; padding:0 20px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }}
-    #search {{ flex:1; min-width:220px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:9px 12px; font-size:14px; }}
-    .chip {{ background:var(--card); color:var(--muted); border:1px solid var(--border); border-radius:999px; padding:6px 13px; font-size:12px; font-weight:600; cursor:pointer; }}
+    .sub {{ color:var(--muted); max-width:920px; margin:0 0 14px; font-size:15px; }}
+    .dev-details summary {{ display:none; color:var(--accent2); font-size:12px; font-weight:600; cursor:pointer; padding:4px 0; }}
+    .clone-box {{
+      background:#0f141f; border:1px solid var(--border); border-radius:8px; padding:10px 14px;
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; color:var(--accent2);
+      display:inline-block; max-width:100%; overflow-x:auto; margin-bottom:10px;
+    }}
+    .toolbar-wrap {{
+      position:sticky; top:0; z-index:15;
+      background:rgba(10,13,20,0.92); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+      border-bottom:1px solid rgba(37,49,71,0.7);
+    }}
+    .toolbar {{
+      max-width:1280px; margin:0 auto;
+      padding:12px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left));
+      display:flex; flex-direction:column; gap:10px;
+    }}
+    .search-row {{ display:flex; gap:8px; align-items:center; }}
+    #search {{
+      flex:1; min-width:0; min-height:42px; background:var(--card); color:var(--text);
+      border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:15px;
+    }}
+    #search:focus {{ outline:none; border-color:var(--accent); }}
+    .btn-rand {{
+      min-height:42px; padding:0 13px; border-radius:8px; border:1px solid #2b4a43;
+      background:#112925; color:var(--accent); font-weight:700; font-size:13px;
+      cursor:pointer; white-space:nowrap; flex-shrink:0;
+    }}
+    .btn-rand:active {{ transform:scale(0.97); }}
+    .chip-row {{ display:flex; align-items:center; gap:8px; }}
+    .chip-rail {{
+      display:flex; gap:7px; flex:1; min-width:0; overflow-x:auto;
+      -webkit-overflow-scrolling:touch; scrollbar-width:none; padding:2px 18px 2px 0;
+      -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent);
+      mask-image:linear-gradient(90deg, #000 88%, transparent);
+    }}
+    .chip-rail::-webkit-scrollbar {{ display:none; }}
+    .chip {{
+      background:var(--card); color:var(--muted); border:1px solid var(--border);
+      border-radius:999px; padding:7px 13px; min-height:34px; font-size:12px; font-weight:600;
+      cursor:pointer; white-space:nowrap; flex-shrink:0;
+    }}
     .chip.active, .chip:hover {{ border-color:var(--accent); color:var(--accent); background:#112925; }}
-    #count-lbl {{ color:var(--muted); font-size:13px; margin-left:auto; }}
-    .grid {{ max-width:1280px; margin:0 auto 56px; padding:0 20px; display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:14px; }}
-    .card {{ background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition:transform .12s, border-color .12s; }}
+    #count-lbl {{ color:var(--muted); font-size:12px; white-space:nowrap; flex-shrink:0; font-family:ui-monospace,monospace; }}
+    .grid {{
+      max-width:1280px; margin:18px auto 56px;
+      padding:0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+      display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap:14px;
+    }}
+    .card {{
+      background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden;
+      display:flex; flex-direction:column; justify-content:space-between; transition:transform .12s, border-color .12s;
+    }}
     .card:hover {{ transform:translateY(-2px); border-color:var(--accent); background:var(--card-hi); }}
     .card.flagship {{ border-color:#5a4a22; }}
-    .thumb {{ width:100%; aspect-ratio:4/3; background-color:#0c111b; background-repeat:no-repeat; background-size:200% 200%; background-position:0% 0%; border-bottom:1px solid var(--border); position:relative; transition:background-size .2s ease; image-rendering:pixelated; }}
+    .thumb {{
+      width:100%; aspect-ratio:4/3; background-color:#0c111b; background-repeat:no-repeat;
+      background-size:200% 200%; background-position:0% 0%; border-bottom:1px solid var(--border);
+      position:relative; transition:background-size .2s ease; image-rendering:pixelated;
+    }}
     .card:hover .thumb {{ background-size:100% 100%; }}
-    .thumb-hint {{ position:absolute; right:6px; bottom:6px; background:rgba(10,13,20,0.78); color:var(--muted); font-size:10px; padding:2px 6px; border-radius:4px; font-family:ui-monospace,monospace; }}
+    .thumb-hint {{
+      position:absolute; right:6px; bottom:6px; background:rgba(10,13,20,0.82); color:var(--muted);
+      font-size:10px; padding:2px 6px; border-radius:4px; font-family:ui-monospace,monospace;
+    }}
+    .thumb-touch {{
+      position:absolute; left:6px; bottom:6px; background:rgba(10,13,20,0.82); color:var(--accent);
+      border:1px solid rgba(75,227,176,0.35); font-size:10px; padding:2px 7px; border-radius:999px;
+      font-family:ui-monospace,monospace; font-weight:600;
+    }}
     .cbody {{ padding:14px; display:flex; flex-direction:column; flex:1; justify-content:space-between; }}
     .cid {{ font-family:ui-monospace,monospace; font-size:11px; color:var(--muted); }}
-    .ctitle {{ margin:4px 0 6px; font-size:17px; font-weight:700; display:flex; align-items:center; gap:6px; }}
+    .ctitle {{ margin:4px 0 6px; font-size:17px; font-weight:700; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }}
     .badge-flag {{ background:#3b2e11; color:var(--gold); border:1px solid #755b1e; font-size:10px; padding:1px 6px; border-radius:4px; text-transform:uppercase; }}
     .cdesc {{ color:var(--muted); font-size:13px; margin:0 0 12px; flex:1; }}
     .tags {{ display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px; }}
     .tag {{ font-size:11px; padding:2px 7px; border-radius:4px; background:#1c2538; color:#9ecbff; font-family:ui-monospace,monospace; }}
     .tag.p {{ background:#142e28; color:var(--accent); }}
-    .actions {{ display:flex; gap:8px; flex-wrap:wrap; }}
-    .btn-play {{ flex:1; text-align:center; background:var(--accent); color:#071712; text-decoration:none; font-weight:700; font-size:13px; padding:7px 10px; border-radius:6px; }}
-    .btn-sec {{ background:#1d2638; color:var(--text); text-decoration:none; font-size:12px; padding:7px 9px; border-radius:6px; border:1px solid var(--border); }}
+    .actions {{ display:flex; gap:8px; }}
+    .btn-play {{
+      flex:1; min-height:40px; display:flex; align-items:center; justify-content:center;
+      background:var(--accent); color:#071712; text-decoration:none; font-weight:700;
+      font-size:14px; padding:7px 12px; border-radius:8px;
+    }}
+    .btn-play:active {{ filter:brightness(0.92); transform:scale(0.98); }}
+    .btn-sec {{
+      min-height:40px; display:flex; align-items:center; justify-content:center;
+      background:#1d2638; color:var(--text); text-decoration:none; font-size:12px;
+      padding:7px 11px; border-radius:8px; border:1px solid var(--border); white-space:nowrap;
+    }}
     .btn-sec:hover {{ border-color:var(--accent2); color:var(--accent2); }}
-    footer {{ text-align:center; padding:24px; color:var(--muted); font-size:12px; border-top:1px solid var(--border); }}
+    footer {{ text-align:center; padding:24px 16px; color:var(--muted); font-size:12px; border-top:1px solid var(--border); }}
+    @media (hover: none) {{
+      .thumb-hint {{ display:none; }}
+      .card:hover {{ transform:none; }}
+    }}
+    @media (max-width: 640px) {{
+      header {{ padding:calc(14px + env(safe-area-inset-top)) 14px 12px; }}
+      h1 {{ font-size:20px; margin-bottom:5px; }}
+      .sub {{ font-size:13px; margin-bottom:8px; }}
+      .dev-details summary {{ display:block; }}
+      .dev-details:not([open]) .dev-body {{ display:none; }}
+      .toolbar {{ padding:9px 14px; gap:8px; }}
+      .grid {{ padding:0 14px; margin:12px auto 36px; gap:12px; }}
+      .cbody {{ padding:12px; }}
+      .ctitle {{ font-size:16px; }}
+      .cdesc {{ font-size:12.5px; margin-bottom:10px; }}
+    }}
   </style>
 </head>
 <body>
   <header>
-    <h1><span>Engine</span> — Agent-First C11 / SDL3 / OpenGL / Lua / WebXR 3D Engine</h1>
+    <h1><span>Engine</span> &mdash; {total} Playable 3D, Voxel, Portal &amp; WebXR Games</h1>
     <p class="sub">
-      100% pure MIT C11 core + unbaked Lua 5.1 scripts, greedy AO voxels, 8-way sprites, Forward &amp; Deferred PBR/Retro pipelines,
-      <b>Bigger-on-the-Inside</b> stencil pocket portals, deterministic <b>Procedural Generation</b> (solvable dungeons, 3D planets, DNA animals, NPCs),
-      automatic mobile touch controls, and Stereo WebXR — powering one shared <code>engine.wasm</code> across all <b>{total}</b> games ({flagships} multi-level flagships).
+      Pure MIT C11 + unbaked Lua 5.1 &bull; adaptive mobile touch controls (dual-stick, 8-way D-pad, steering, tap &amp; drag) &bull;
+      Bigger-on-the-Inside portals &bull; Stereo WebXR &mdash; one shared <code>engine.wasm</code> ({flagships} multi-level flagships).
     </p>
-    <div class="clone-box">git clone https://github.com/stbange/engine.git &amp;&amp; cmake -B build &amp;&amp; cmake --build build -j</div>
-    <p class="sub" style="margin:0 0 8px;font-size:13px">
-      AI coding agent? Tell it: <code>Add stbange/engine to my project. Go to https://stbange.github.io/engine/install.md and follow its instructions.</code>
-      (<a href="install.md" style="color:var(--accent)">install.md</a>)
-    </p>
+    <details class="dev-details" id="dev-details">
+      <summary>Developer &amp; AI Agent CLI setup &#9662;</summary>
+      <div class="dev-body">
+        <div class="clone-box">git clone https://github.com/stbange/engine.git &amp;&amp; cmake -B build &amp;&amp; cmake --build build -j</div>
+        <p class="sub" style="margin:0 0 4px;font-size:12.5px">
+          AI coding agent? Tell it: <code>Add stbange/engine to my project. Go to https://stbange.github.io/engine/install.md and follow its instructions.</code>
+          (<a href="install.md" style="color:var(--accent)">install.md</a>)
+        </p>
+      </div>
+    </details>
   </header>
 
-  <div class="toolbar">
-    <input id="search" type="search" placeholder="Search {total} games by title, genre, portal, voxel, planet, VR..." />
-    <button class="chip active" data-filter="all">All ({total})</button>
-    <button class="chip" data-filter="flagship">Flagships ({flagships})</button>
-    <button class="chip" data-filter="portals">Bigger on the Inside</button>
-    <button class="chip" data-filter="procgen">Procedural Gen</button>
-    <button class="chip" data-filter="voxel">Voxel</button>
-    <button class="chip" data-filter="sprite">Sprites</button>
-    <button class="chip" data-filter="deferred">Deferred</button>
-    <button class="chip" data-filter="xr6dof">WebXR 6DoF / Cockpit</button>
-    <span id="count-lbl"></span>
+  <div class="toolbar-wrap">
+    <div class="toolbar">
+      <div class="search-row">
+        <input id="search" type="search" placeholder="Search {total} games (portal, voxel, kart, human, VR)..." />
+        <button id="btn-random" class="btn-rand" title="Launch a random game from current filter">&#9860; Random</button>
+      </div>
+      <div class="chip-row">
+        <div class="chip-rail">
+          <button class="chip active" data-filter="all">All ({total})</button>
+          <button class="chip" data-filter="flagship">Flagships ({flagships})</button>
+          <button class="chip" data-filter="portals">Portals</button>
+          <button class="chip" data-filter="procgen">Procgen</button>
+          <button class="chip" data-filter="voxel">Voxel</button>
+          <button class="chip" data-filter="sprite">Sprites</button>
+          <button class="chip" data-filter="deferred">Deferred</button>
+          <button class="chip" data-filter="xr6dof">WebXR 6DoF</button>
+        </div>
+        <span id="count-lbl"></span>
+      </div>
+    </div>
   </div>
 
   <main class="grid" id="grid"></main>
 
   <footer>
     MIT License &bull; <a href="https://github.com/stbange/engine" style="color:#4be3b0">github.com/stbange/engine</a> &bull;
-    Hover any thumbnail to inspect its 2&times;2 Multimodal Contact Sheet &bull; Auto Touch HUD on Mobile &bull; WebXR Ready
+    Adaptive Mobile Touch Controls &bull; WebXR Ready
   </footer>
 
   <script>
     const GAMES = {cards_json};
+    const PRESET_NAMES = {{ dual_stick: 'Dual Stick', dpad_buttons: '8-Way D-Pad', steering: 'Steering', tap_drag: 'Tap & Drag' }};
     let activeFilter = 'all';
+    let lastFiltered = GAMES;
     const grid = document.getElementById('grid');
     const search = document.getElementById('search');
     const countLbl = document.getElementById('count-lbl');
+    if (window.innerWidth > 640) document.getElementById('dev-details').open = true;
 
     function esc(s) {{
       return String(s || '').replace(/[&<>"']/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
@@ -183,21 +300,23 @@ def build_index_html(games_meta):
         if (activeFilter === 'deferred' && !g.tags.includes('deferred')) return false;
         if (activeFilter === 'xr6dof' && !(g.xr_mode === '6dof' || g.xr_mode === 'cockpit' || g.xr_mode === 'first_person')) return false;
         if (!q) return true;
-        const hay = (g.slug + ' ' + g.title + ' ' + g.genre + ' ' + g.description + ' ' + g.tags.join(' ')).toLowerCase();
+        const hay = (g.slug + ' ' + g.title + ' ' + g.genre + ' ' + g.description + ' ' + g.touch_preset + ' ' + g.tags.join(' ')).toLowerCase();
         return hay.includes(q);
       }});
-      countLbl.textContent = filtered.length + ' / ' + GAMES.length + ' shown';
+      lastFiltered = filtered;
+      countLbl.textContent = filtered.length + '/' + GAMES.length;
       grid.innerHTML = filtered.map(g => {{
         const flagBadge = g.flagship ? '<span class="badge-flag">Flagship</span>' : '';
         const tHtml = g.tags.map(t => `<span class="tag ${{t==='portals'||t==='procgen'?'p':''}}">${{esc(t)}}</span>`).join('');
+        const pLbl = PRESET_NAMES[g.touch_preset] || g.touch_preset;
         const thumbHtml = g.thumb
-          ? `<a href="play.html?game=${{encodeURIComponent(g.slug)}}" class="thumb" style="display:block;background-image:url('thumbs/${{encodeURIComponent(g.slug)}}.png')"><span class="thumb-hint">2&times;2 hover</span></a>`
+          ? `<a href="play.html?game=${{encodeURIComponent(g.slug)}}" class="thumb" style="display:block;background-image:url('thumbs/${{encodeURIComponent(g.slug)}}.png')"><span class="thumb-touch">${{esc(pLbl)}}</span><span class="thumb-hint">2&times;2 hover</span></a>`
           : '';
         return `<article class="card ${{g.flagship?'flagship':''}}">
           ${{thumbHtml}}
           <div class="cbody">
             <div>
-              <div class="cid">${{esc(g.slug)}} &bull; ${{esc(g.genre)}} &bull; touch:${{esc(g.touch_preset)}}</div>
+              <div class="cid">${{esc(g.slug)}} &bull; ${{esc(g.genre)}} &bull; ${{esc(pLbl)}}</div>
               <div class="ctitle">${{esc(g.title)}} ${{flagBadge}}</div>
               <p class="cdesc">${{esc(g.description)}}</p>
               <div class="tags">${{tHtml}}</div>
@@ -220,6 +339,12 @@ def build_index_html(games_meta):
         render();
       }};
     }});
+    document.getElementById('btn-random').onclick = () => {{
+      const pool = lastFiltered.length ? lastFiltered : GAMES;
+      if (!pool.length) return;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      location.href = 'play.html?game=' + encodeURIComponent(pick.slug);
+    }};
     search.oninput = render;
     render();
   </script>
@@ -286,6 +411,11 @@ def main():
             manifest = {
                 "id": meta.get("id", slug),
                 "title": meta.get("title", slug),
+                "genre": meta.get("genre", "3d"),
+                "description": meta.get("description", ""),
+                "touch_preset": meta.get("touch_preset", "dual_stick"),
+                "xr_mode": meta.get("xr_mode", "diorama"),
+                "extra_actions": detect_extra_actions(lua_src),
                 "files": shared_files + g_files,
                 "mod_files": mod_files,
             }

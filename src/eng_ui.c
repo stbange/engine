@@ -466,7 +466,7 @@ void eng_ui_draw_help(eng_ui_t *ui, const eng_runtime_t *rt) {
     if (clines < 1) clines = 1;
     float ctrl_h = (float)clines * 16.0f + 4.0f;
     float box_h = desc_h + ctrl_h + 18.0f;
-    float bottom_pad = (fw < 640.0f && fh > 420.0f) ? 188.0f : 12.0f;
+    float bottom_pad = (fw < 640.0f && fh > 420.0f) ? 188.0f : (fh <= 480.0f ? 148.0f : 12.0f);
     float box_y = fh - box_h - bottom_pad;
     if (box_y < 68.0f) box_y = 68.0f;
 

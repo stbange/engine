@@ -256,6 +256,25 @@ static void test_platform_and_input_and_xr(void) {
     eng_input_process_event(inp, plat, &ev);
     assert(!eng_input_down(inp, "jump"));
 
+    /* Persistent Web virtual analog thumbstick + touch_active bridge */
+    eng_input_bind_key(inp, "up", SDL_SCANCODE_W);
+    eng_input_bind_key(inp, "down", SDL_SCANCODE_S);
+    eng_input_bind_key(inp, "left", SDL_SCANCODE_A);
+    eng_input_bind_key(inp, "right", SDL_SCANCODE_D);
+    eng_input_set_touch_active(NULL, true);
+    eng_input_set_virtual_stick(NULL, 1.0f, 1.0f);
+    eng_input_set_touch_active(inp, false);
+    assert(!eng_input_is_touch_active(inp));
+    eng_input_set_virtual_stick(inp, 2.0f, 2.0f);
+    assert(eng_input_is_touch_active(inp));
+    assert(eng_input_axis(inp, "move_x") > 0.65f && eng_input_axis(inp, "move_y") > 0.65f);
+    assert(eng_input_down(inp, "right") && eng_input_down(inp, "up"));
+    assert(eng_input_player_move(inp, 0).x > 0.65f && eng_input_player_move(inp, 0).y > 0.65f);
+    eng_input_set_virtual_stick(inp, -0.6f, -0.5f);
+    assert(eng_input_down(inp, "left") && eng_input_down(inp, "down"));
+    eng_input_set_virtual_stick(inp, 0.0f, 0.0f);
+    assert(!eng_input_down(inp, "left") && fabsf(eng_input_axis(inp, "move_x")) < 0.01f);
+
     /* Multi-player local input: 4-zone split keyboard + 4-gamepad hot-plug isolation */
     eng_input_set_split_keyboard(inp, true);
     assert(eng_input_is_split_keyboard(inp));

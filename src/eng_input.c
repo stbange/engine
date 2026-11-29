@@ -79,6 +79,8 @@ struct eng_input_s {
     bool touch_active;
     eng_touch_stick_t left_touch;
     eng_touch_stick_t right_touch;
+    eng_vec2_t vstick;
+    bool vstick_active;
     bool touch_btn_jump;
     bool touch_btn_fire;
 
@@ -249,6 +251,12 @@ static void refresh_actions(eng_input_t *inp) {
             if (inp->touch_active) {
                 if (strcmp(a->name, "jump") == 0 && inp->touch_btn_jump) d = true;
                 if (strcmp(a->name, "fire") == 0 && inp->touch_btn_fire) d = true;
+                if (inp->vstick_active) {
+                    if (strcmp(a->name, "left") == 0 && inp->vstick.x < -0.30f) d = true;
+                    if (strcmp(a->name, "right") == 0 && inp->vstick.x > 0.30f) d = true;
+                    if (strcmp(a->name, "down") == 0 && inp->vstick.y < -0.30f) d = true;
+                    if (strcmp(a->name, "up") == 0 && inp->vstick.y > 0.30f) d = true;
+                }
             }
         }
         if (d && !a->curr_down && !a->prev_down) {
@@ -501,6 +509,10 @@ float eng_input_axis(const eng_input_t *inp, const char *axis_name) {
             v -= (inp->left_touch.curr_y - inp->left_touch.start_y) * 8.0f;
         }
     }
+    if (inp->vstick_active) {
+        if (strcmp(axis_name, "move_x") == 0) v += inp->vstick.x;
+        else if (strcmp(axis_name, "move_y") == 0) v += inp->vstick.y;
+    }
     return eng_clampf(v, -1.0f, 1.0f);
 }
 
@@ -511,6 +523,20 @@ float eng_input_mouse_wheel(const eng_input_t *inp) { return inp ? inp->wheel_y 
 void eng_input_set_touch_preset(eng_input_t *inp, eng_touch_preset_t preset) { if (inp) inp->touch_preset = preset; }
 eng_touch_preset_t eng_input_get_touch_preset(const eng_input_t *inp) { return inp ? inp->touch_preset : ENG_TOUCH_DUAL_STICK; }
 bool eng_input_is_touch_active(const eng_input_t *inp) { return inp ? inp->touch_active : false; }
+
+void eng_input_set_touch_active(eng_input_t *inp, bool active) {
+    if (inp) inp->touch_active = active;
+}
+
+void eng_input_set_virtual_stick(eng_input_t *inp, float x, float y) {
+    if (!inp) return;
+    float len = sqrtf(x * x + y * y);
+    if (len > 1.0f) { x /= len; y /= len; }
+    inp->vstick = (eng_vec2_t){x, y};
+    inp->vstick_active = (fabsf(x) > 0.001f || fabsf(y) > 0.001f);
+    if (inp->vstick_active) inp->touch_active = true;
+    refresh_actions(inp);
+}
 
 bool eng_input_buffered(const eng_input_t *inp, const char *action, float buffer_window_sec) {
     const eng_action_slot_t *a = find_action(inp, action);
@@ -607,6 +633,10 @@ eng_vec2_t eng_input_player_move(const eng_input_t *inp, int player_idx) {
         float gy = -inp->gps[ps->pad_slot].axes[SDL_GAMEPAD_AXIS_LEFTY];
         if (fabsf(gx) > fabsf(x)) x = gx;
         if (fabsf(gy) > fabsf(y)) y = gy;
+    }
+    if (player_idx == 0 && inp->vstick_active) {
+        if (fabsf(inp->vstick.x) > fabsf(x)) x = inp->vstick.x;
+        if (fabsf(inp->vstick.y) > fabsf(y)) y = inp->vstick.y;
     }
     float len = sqrtf(x * x + y * y);
     if (len > 1.0f) { x /= len; y /= len; }

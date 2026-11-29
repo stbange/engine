@@ -132,8 +132,11 @@ static void eng_web_tick_one(void) {
         eng_ui_begin_frame(g_web.ui, ww, wh, mp.x, mp.y, eng_input_down(inp, "fire"), eng_input_mouse_wheel(inp));
         eng_ui_set_fb_size(g_web.ui, pw, ph);
         draw_runtime_hud(g_web.ui, g_web.rt);
-        /* HTML #touch-hud provides mobile touch controls on Web, so draw help without Nuklear touch duplicates */
-        if (!eng_editor_is_open(g_web.ed)) eng_ui_draw_help(g_web.ui, g_web.rt);
+        /* HTML #touch-hud & mobile bar provide touch UX on Web, so skip closed [H] Help keyboard pill on mobile/touch */
+        if (!eng_editor_is_open(g_web.ed) &&
+            (eng_ui_is_help_open(g_web.ui) || (ww >= 640 && wh > 480 && !eng_input_is_touch_active(inp)))) {
+            eng_ui_draw_help(g_web.ui, g_web.rt);
+        }
         eng_ui_draw_console(g_web.ui, g_web.rt);
         eng_editor_draw_ui(g_web.ed, g_web.ui, eng_runtime_scene(g_web.rt), eng_runtime_portals(g_web.rt), g_web.prof);
         eng_ui_render(g_web.ui);
@@ -165,11 +168,30 @@ EMSCRIPTEN_KEEPALIVE void eng_web_set_mouse_lock_state(int locked) {
 }
 
 EMSCRIPTEN_KEEPALIVE void eng_web_inject_action(const char *action, int down) {
-    if (g_web.rt && action) eng_input_inject_action(eng_runtime_input(g_web.rt), action, down != 0);
+    if (!g_web.rt || !action) return;
+    eng_input_t *inp = eng_runtime_input(g_web.rt);
+    eng_input_set_touch_active(inp, true);
+    eng_input_inject_action(inp, action, down != 0);
+    eng_input_inject_player_action(inp, 0, action, down != 0);
 }
 
 EMSCRIPTEN_KEEPALIVE void eng_web_inject_axis(const char *axis, float value) {
     if (g_web.rt && axis) eng_input_inject_axis(eng_runtime_input(g_web.rt), axis, value);
+}
+
+EMSCRIPTEN_KEEPALIVE void eng_web_set_touch_stick(float x, float y) {
+    if (g_web.rt) eng_input_set_virtual_stick(eng_runtime_input(g_web.rt), x, y);
+}
+
+EMSCRIPTEN_KEEPALIVE void eng_web_inject_mouse_delta(float dx, float dy) {
+    if (!g_web.rt) return;
+    eng_input_t *inp = eng_runtime_input(g_web.rt);
+    eng_input_set_touch_active(inp, true);
+    eng_input_inject_mouse_delta(inp, dx, dy);
+}
+
+EMSCRIPTEN_KEEPALIVE void eng_web_resize(int w, int h) {
+    if (g_web.rt && w > 0 && h > 0) eng_platform_set_size(eng_runtime_platform(g_web.rt), w, h);
 }
 
 EMSCRIPTEN_KEEPALIVE void eng_web_submit_xr_frame(int fbo_id, const float *head7,

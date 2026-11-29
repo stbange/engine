@@ -31,11 +31,11 @@ The engine SHALL support up to 4 independent local player input slots (`1..4`), 
 - **THEN** each player slot (`1..4`) independently reads its assigned keyboard zone and/or dedicated gamepad axes and buttons via `eng.input.player_*` without cross-talk between players
 
 ### Requirement: Automatic Mobile Web Touch Controls
-The engine SHALL detect touch-primary mobile browsers on Web builds and automatically activate a skinnable virtual thumbstick/button overlay matching the game's `touch_preset`.
+The engine SHALL detect touch-primary mobile browsers on Web builds and activate an adaptive, safe-area-aware touch UI matching `touch_preset` (`dual_stick` analog thumbstick + touch-look pad, `dpad_buttons` 8-way D-pad, `steering` paddles/pedals, or `tap_drag`), with live orientation resize sync, zen bar hide, and a mobile settings drawer.
 
 #### Scenario: Mobile browser touch activation
-- **WHEN** a game loads in a mobile touch browser (`maxTouchPoints > 0` / touch event detected)
-- **THEN** `eng_input` enables the configured virtual touch overlay (`dual_stick`, `dpad_buttons`, `tap_drag`, or `steering`) and feeds virtual inputs directly into standard `eng_input` actions
+- **WHEN** a game loads in a mobile touch browser (`maxTouchPoints > 0` / touch event detected) or rotates between portrait and landscape
+- **THEN** the Web player syncs canvas dimensions via `eng_web_resize`, activates the matching virtual touch preset (`dual_stick`, `dpad_buttons`, `tap_drag`, or `steering`) with customizable layout/sensitivity/opacity/left-handed settings, and feeds analog stick, look deltas, and action buttons into `eng_input`
 
 ### Requirement: Full Stereo WebXR Immersive-VR Support
 The engine SHALL support WebXR `immersive-vr` sessions (`XRWebGLLayer`), rendering left and right eye viewports with per-eye view/projection matrices and mapping headset + dual 6DoF hand-controller poses into `eng_xr` and `eng_input`.

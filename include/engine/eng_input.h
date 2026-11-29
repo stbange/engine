@@ -51,6 +51,8 @@ float eng_input_mouse_wheel(const eng_input_t *inp);
 void eng_input_set_touch_preset(eng_input_t *inp, eng_touch_preset_t preset);
 eng_touch_preset_t eng_input_get_touch_preset(const eng_input_t *inp);
 bool eng_input_is_touch_active(const eng_input_t *inp);
+void eng_input_set_touch_active(eng_input_t *inp, bool active);
+void eng_input_set_virtual_stick(eng_input_t *inp, float x, float y);
 
 /* Game-feel helpers: Input Buffer (120ms) & Coyote Time (100ms) */
 bool eng_input_buffered(const eng_input_t *inp, const char *action, float buffer_window_sec);
